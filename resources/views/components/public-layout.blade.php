@@ -40,6 +40,17 @@
     </div>
 </header>
 <main class="max-w-6xl mx-auto px-4 py-6">
+    @auth
+        @unless (auth()->user()->hasVerifiedEmail())
+            <div class="mb-4 p-3 bg-amber-100 text-amber-900 rounded text-sm flex flex-wrap items-center justify-between gap-2">
+                <span>Please verify your email to sell, message and save items. Check your inbox for the link.</span>
+                <form method="POST" action="{{ route('verification.send') }}">
+                    @csrf
+                    <button class="underline">Resend email</button>
+                </form>
+            </div>
+        @endunless
+    @endauth
     @if (session('status'))
         <div class="mb-4 p-3 bg-green-100 text-green-800 rounded">{{ session('status') }}</div>
     @endif

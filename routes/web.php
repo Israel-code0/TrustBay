@@ -14,8 +14,15 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [ListingController::class, 'index'])->name('home');
 Route::get('/listings', [ListingController::class, 'index'])->name('listings.index');
 
-// Logged-in users (everyone can buy and sell)
+// Logged in, email not required yet (settings and verification)
 Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+// Logged in and verified (everyone can buy and sell)
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/dashboard', fn () => redirect()->route('listings.mine'))->name('dashboard');
 
     Route::get('/listings/create', [ListingController::class, 'create'])->name('listings.create');
@@ -48,10 +55,6 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/members/{user}/block', [BlockController::class, 'store'])->name('blocks.store');
     Route::delete('/members/{user}/block', [BlockController::class, 'destroy'])->name('blocks.destroy');
-
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
 // Admin only

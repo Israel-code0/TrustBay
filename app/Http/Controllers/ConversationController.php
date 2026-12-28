@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Conversation;
 use App\Models\Listing;
 use App\Models\Message;
+use App\Notifications\NewMessageReceived;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -71,13 +73,15 @@ class ConversationController extends Controller
         ]);
     }
 
-    public function store(Request $request, Conversation $conversation)
+   public function store(Request $request, Conversation $conversation)
     {
         $user = $request->user();
 
         abort_unless($conversation->includes($user), 403);
 
-        if ($user->hasBlockWith($conversation->otherParty($user))) {
+        $recipient = $conversation->otherParty($user);
+
+        if ($user->hasBlockWith($recipient)) {
             return back()->withErrors(['body' => "You can't send messages in this conversation."]);
         }
 
@@ -85,14 +89,32 @@ class ConversationController extends Controller
             'body' => ['required', 'string', 'max:2000'],
         ]);
 
-        DB::transaction(function () use ($conversation, $user, $data) {
-            $conversation->messages()->create([
+        // Only email when the recipient has no earlier unread message from this sender,
+        // so a burst of five messages sends one email, not five.
+        $alreadyUnread = $conversation->messages()
+            ->whereNull('read_at')
+            ->where('sender_id', $user->id)
+            ->exists();
+
+        $message = DB::transaction(function () use ($conversation, $user, $data) {
+            $message = $conversation->messages()->create([
                 'sender_id' => $user->id,
                 'body' => trim($data['body']),
             ]);
 
             $conversation->update(['last_message_at' => now()]);
+
+            return $message;
         });
+
+        if (! $alreadyUnread && ! $recipient->suspended_at) {
+            try {
+                $recipient->notify(new NewMessageReceived($message));
+            } catch (\Throwable $e) {
+                // A mail problem should never stop a message from being sent
+                Log::warning('Could not send message notification: ' . $e->getMessage());
+            }
+        }
 
         return redirect()->route('conversations.show', $conversation);
     }
