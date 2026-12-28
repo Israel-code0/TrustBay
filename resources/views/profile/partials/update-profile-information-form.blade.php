@@ -24,6 +24,12 @@
         </div>
 
         <div>
+            <x-input-label for="business_name" :value="__('Business or store name (optional)')" />
+            <x-text-input id="business_name" name="business_name" type="text" class="mt-1 block w-full" :value="old('business_name', $user->business_name)" />
+            <x-input-error class="mt-2" :messages="$errors->get('business_name')" />
+        </div>
+
+        <div>
             <x-input-label for="email" :value="__('Email')" />
             <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" :value="old('email', $user->email)" required autocomplete="username" />
             <x-input-error class="mt-2" :messages="$errors->get('email')" />

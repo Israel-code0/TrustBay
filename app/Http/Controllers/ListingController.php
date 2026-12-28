@@ -13,8 +13,9 @@ class ListingController extends Controller
 {
     public function index(Request $request)
     {
-        $listings = Listing::with(['images', 'category'])
-            ->where('status', 'active')
+        $listings = Listing::with(['images', 'category', 'seller'])
+            ->whereIn('status', ['active', 'sold'])
+            ->orderByRaw("status = 'sold' asc")
             ->when($request->q, function ($query, $term) {
                 $query->where(function ($w) use ($term) {
                     $w->where('title', 'like', "%{$term}%")
@@ -36,8 +37,8 @@ class ListingController extends Controller
 
     public function show(Request $request, Listing $listing)
     {
-        if ($listing->status !== 'active' && $listing->seller_id !== $request->user()?->id) {
-            abort(404);
+        if ($listing->status === 'hidden' && $listing->seller_id !== $request->user()?->id) {
+        abort(404);
         }
 
         $listing->load(['images', 'seller', 'category']);
@@ -63,6 +64,7 @@ class ListingController extends Controller
             'city' => ['required', 'string', 'max:80'],
             'photos' => ['required', 'array', 'min:1', 'max:6'],
             'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
         ]);
 
         $listing = DB::transaction(function () use ($data, $request) {
@@ -75,6 +77,7 @@ class ListingController extends Controller
                 'currency' => 'NGN',
                 'condition' => $data['condition'],
                 'city' => $data['city'],
+                'quantity' => $data['quantity'],
             ]);
 
             foreach ($request->file('photos') as $photo) {
@@ -112,7 +115,7 @@ class ListingController extends Controller
         ]);
     }
 
-    public function update(Request $request, Listing $listing)
+   public function update(Request $request, Listing $listing)
     {
         abort_unless($listing->seller_id === $request->user()->id, 403);
 
@@ -121,6 +124,7 @@ class ListingController extends Controller
             'category_id' => ['required', 'exists:categories,id'],
             'description' => ['required', 'string', 'max:5000'],
             'price' => ['required', 'numeric', 'min:1', 'max:100000000'],
+            'quantity' => ['required', 'integer', 'min:0', 'max:100000'],
             'condition' => ['required', 'in:new,like_new,good,fair'],
             'city' => ['required', 'string', 'max:80'],
             'status' => ['required', 'in:active,sold,hidden'],
@@ -136,15 +140,23 @@ class ListingController extends Controller
                 ->withInput();
         }
 
-        DB::transaction(function () use ($listing, $data, $newPhotos) {
+        // Quantity 0 means sold out. Restocking a sold item makes it active again.
+        $wasEmpty = $listing->quantity < 1;
+
+        $status = $data['quantity'] < 1
+            ? 'sold'
+            : (($wasEmpty && $data['status'] === 'sold') ? 'active' : $data['status']);
+
+        DB::transaction(function () use ($listing, $data, $newPhotos, $status) {
             $listing->update([
                 'title' => $data['title'],
                 'category_id' => $data['category_id'],
                 'description' => $data['description'],
                 'price' => round($data['price'], 2),
+                'quantity' => $data['quantity'],
                 'condition' => $data['condition'],
                 'city' => $data['city'],
-                'status' => $data['status'],
+                'status' => $status,
             ]);
 
             foreach ($newPhotos as $photo) {

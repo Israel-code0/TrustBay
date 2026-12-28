@@ -11,7 +11,7 @@ class Listing extends Model
 
     protected $fillable = [
         'seller_id', 'category_id', 'title', 'description',
-        'price', 'currency', 'condition', 'status', 'city',
+        'price', 'currency', 'condition', 'status', 'city', 'quantity',
     ];
 
     public function seller()
@@ -33,5 +33,9 @@ class Listing extends Model
     {
         $symbol = $this->currency === 'NGN' ? '₦' : $this->currency . ' ';
         return $symbol . number_format((float) $this->price, 2);
+    }
+    public function getIsSoldOutAttribute(): bool
+    {
+        return $this->status === 'sold' || $this->quantity < 1;
     }
 }

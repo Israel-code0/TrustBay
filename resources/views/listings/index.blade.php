@@ -15,18 +15,7 @@
     @else
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
             @foreach ($listings as $listing)
-                <a href="{{ route('listings.show', $listing) }}" class="bg-white rounded-lg overflow-hidden border hover:shadow">
-                    @if ($listing->images->first())
-                        <img src="{{ asset('storage/' . $listing->images->first()->path) }}" alt="{{ $listing->title }}" class="w-full h-40 object-cover" loading="lazy">
-                    @else
-                        <div class="w-full h-40 bg-gray-200"></div>
-                    @endif
-                    <div class="p-3">
-                        <p class="font-semibold">{{ $listing->price_formatted }}</p>
-                        <p class="text-sm truncate">{{ $listing->title }}</p>
-                        <p class="text-xs text-gray-500">{{ $listing->city }}</p>
-                    </div>
-                </a>
+                <x-listing-card :listing="$listing" />
             @endforeach
         </div>
         <div class="mt-6">{{ $listings->links() }}</div>

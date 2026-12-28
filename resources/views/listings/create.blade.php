@@ -40,6 +40,11 @@
         </div>
 
         <div>
+            <label class="block text-sm font-medium">Quantity in stock</label>
+            <input type="number" name="quantity" min="1" value="{{ old('quantity', 1) }}" required class="w-full rounded border-gray-300">
+        </div>
+
+        <div>
             <label class="block text-sm font-medium">Condition</label>
             <select name="condition" required class="w-full rounded border-gray-300">
                 <option value="new" @selected(old('condition') === 'new')>New</option>

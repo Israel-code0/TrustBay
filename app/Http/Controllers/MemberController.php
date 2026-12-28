@@ -12,9 +12,9 @@ class MemberController extends Controller
     {
         $isOwner = $request->user()?->id === $user->id;
 
-        $listings = Listing::with('images')
+        $listings = Listing::with(['images', 'seller'])
             ->where('seller_id', $user->id)
-            ->when(! $isOwner, fn ($q) => $q->where('status', 'active'))
+           ->when(! $isOwner, fn ($q) => $q->whereIn('status', ['active', 'sold']))
             ->latest()
             ->paginate(12);
 

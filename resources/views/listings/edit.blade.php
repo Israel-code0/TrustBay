@@ -56,6 +56,12 @@
         </div>
 
         <div>
+            <label class="block text-sm font-medium">Quantity in stock</label>
+            <input type="number" name="quantity" min="0" value="{{ old('quantity', $listing->quantity) }}" required class="w-full rounded border-gray-300">
+            <p class="text-xs text-gray-500 mt-1">Set to 0 to mark it as out of stock.</p>
+        </div>
+
+        <div>
             <label class="block text-sm font-medium">Condition</label>
             <select name="condition" required class="w-full rounded border-gray-300">
                 @foreach (['new' => 'New', 'like_new' => 'Like new', 'good' => 'Good', 'fair' => 'Fair'] as $value => $label)
