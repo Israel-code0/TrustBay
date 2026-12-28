@@ -14,7 +14,8 @@
         <nav class="flex items-center gap-4 text-sm">
             @auth
                 <a href="{{ route('listings.create') }}" class="bg-black text-white px-3 py-2 rounded">Sell</a>
-                <a href="{{ route('listings.mine') }}">My listings</a>
+                <a href="{{ route('listings.mine') }}">Selling</a>
+                <a href="{{ route('members.show', auth()->user()) }}">My profile</a>
                 <a href="{{ route('profile.edit') }}">Profile</a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

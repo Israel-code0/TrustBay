@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Listing;
+use App\Models\User;
+use Illuminate\Http\Request;
+
+class MemberController extends Controller
+{
+    public function show(Request $request, User $user)
+    {
+        $isOwner = $request->user()?->id === $user->id;
+
+        $listings = Listing::with('images')
+            ->where('seller_id', $user->id)
+            ->when(! $isOwner, fn ($q) => $q->where('status', 'active'))
+            ->latest()
+            ->paginate(12);
+
+        return view('members.show', [
+            'member' => $user,
+            'listings' => $listings,
+            'isOwner' => $isOwner,
+        ]);
+    }
+}

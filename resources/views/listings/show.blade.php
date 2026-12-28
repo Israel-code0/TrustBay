@@ -14,11 +14,15 @@
                 {{ ucfirst(str_replace('_', ' ', $listing->condition)) }} · {{ $listing->city }} · {{ $listing->category->name }}
             </p>
             <p class="mt-4 whitespace-pre-line">{{ $listing->description }}</p>
-            <p class="mt-4 text-sm text-gray-600">Sold by {{ $listing->seller->name }}</p>
+            <p class="mt-4 text-sm text-gray-600">
+                Sold by <a href="{{ route('sellers.show', $listing->seller) }}" class="underline">{{ $listing->seller->name }}</a>
+            </p>
 
             @auth
                 @if (auth()->id() === $listing->seller_id)
-                    <form method="POST" action="{{ route('listings.destroy', $listing) }}" onsubmit="return confirm('Delete this listing?')" class="mt-6">
+                    <a href="{{ route('listings.edit', $listing) }}" class="inline-block mt-6 bg-black text-white px-5 py-2 rounded">Edit listing</a>
+
+                    <form method="POST" action="{{ route('listings.destroy', $listing) }}" onsubmit="return confirm('Delete this listing?')" class="mt-3">
                         @csrf
                         @method('DELETE')
                         <button class="text-red-600 underline">Delete listing</button>
