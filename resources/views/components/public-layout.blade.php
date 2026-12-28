@@ -9,11 +9,18 @@
 </head>
 <body class="bg-gray-50 text-gray-900">
 <header class="bg-white border-b">
-    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-y-2">
         <a href="{{ route('listings.index') }}" class="text-xl font-bold">{{ config('app.name') }}</a>
-        <nav class="flex items-center gap-4 text-sm">
+        <nav class="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm">
             @auth
+                @php $unread = auth()->user()->unreadMessagesCount(); @endphp
                 <a href="{{ route('listings.create') }}" class="bg-black text-white px-3 py-2 rounded">Sell</a>
+                <a href="{{ route('conversations.index') }}">
+                    ✉ Messages
+                    @if ($unread > 0)
+                        <span class="ml-1 bg-red-600 text-white text-xs rounded-full px-2 py-0.5">{{ $unread }}</span>
+                    @endif
+                </a>
                 <a href="{{ route('favorites.index') }}">♥ Saved</a>
                 <a href="{{ route('listings.mine') }}">Selling</a>
                 <a href="{{ route('members.show', auth()->user()) }}">My profile</a>

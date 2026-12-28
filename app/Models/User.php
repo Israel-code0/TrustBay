@@ -61,4 +61,14 @@ class User extends Authenticatable
     {
         return $this->belongsToMany(Listing::class, 'favorites')->withTimestamps();
     }
+
+    public function unreadMessagesCount(): int
+    {
+        return Message::whereNull('read_at')
+            ->where('sender_id', '!=', $this->id)
+            ->whereHas('conversation', function ($q) {
+                $q->where(fn ($c) => $c->where('buyer_id', $this->id)->orWhere('seller_id', $this->id));
+            })
+            ->count();
+    }
 }

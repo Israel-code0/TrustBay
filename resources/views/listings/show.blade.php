@@ -2,7 +2,7 @@
     <div class="grid md:grid-cols-2 gap-6">
         <div>
             @forelse ($listing->images as $image)
-                <img src="{{ asset('storage/' . $image->path) }}" alt="{{ $listing->title }}"
+                <img src="{{ $image->url }}" alt="{{ $listing->title }}"
                      class="w-full rounded-lg mb-3 {{ $listing->is_sold_out ? 'grayscale opacity-60' : '' }}">
             @empty
                 <div class="w-full h-64 bg-gray-200 rounded-lg"></div>
@@ -48,12 +48,17 @@
                         <button class="text-red-600 underline">Delete listing</button>
                     </form>
                 @else
-                    <div class="mt-6 flex items-center gap-3">
+                    <div class="mt-6 flex flex-wrap items-center gap-3">
                         @if ($listing->is_sold_out)
                             <button disabled class="bg-gray-300 text-gray-600 px-6 py-3 rounded">Out of stock</button>
                         @else
                             <button disabled class="bg-gray-300 text-gray-600 px-6 py-3 rounded">Buy now (coming next)</button>
                         @endif
+
+                        <form method="POST" action="{{ route('conversations.start', $listing) }}">
+                            @csrf
+                            <button type="submit" class="px-4 py-3 rounded border text-gray-700">✉ Message seller</button>
+                        </form>
 
                         <form method="POST" action="{{ route('favorites.toggle', $listing) }}">
                             @csrf
@@ -64,12 +69,13 @@
                     </div>
                 @endif
             @else
-                <div class="mt-6 flex items-center gap-3">
+                <div class="mt-6 flex flex-wrap items-center gap-3">
                     @if ($listing->is_sold_out)
                         <button disabled class="bg-gray-300 text-gray-600 px-6 py-3 rounded">Out of stock</button>
                     @else
                         <a href="{{ route('login') }}" class="inline-block bg-black text-white px-6 py-3 rounded">Log in to buy</a>
                     @endif
+                    <a href="{{ route('login') }}" class="px-4 py-3 rounded border text-gray-700">✉ Message seller</a>
                     <a href="{{ route('login') }}" class="px-4 py-3 rounded border text-gray-700">♡ Save</a>
                 </div>
             @endauth

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\ListingController;
 use App\Http\Controllers\MemberController;
@@ -25,6 +26,13 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/saved', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/listings/{listing}/favorite', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
+
+    Route::get('/messages', [ConversationController::class, 'index'])->name('conversations.index');
+    Route::post('/listings/{listing}/message', [ConversationController::class, 'start'])->name('conversations.start');
+    Route::get('/messages/{conversation}', [ConversationController::class, 'show'])->name('conversations.show');
+    Route::post('/messages/{conversation}', [ConversationController::class, 'store'])
+        ->middleware('throttle:30,1')
+        ->name('conversations.store');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
