@@ -56,4 +56,9 @@ class User extends Authenticatable
     {
         return $this->business_name ?: $this->name;
     }
+
+    public function favorites()
+    {
+        return $this->belongsToMany(Listing::class, 'favorites')->withTimestamps();
+    }
 }

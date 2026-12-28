@@ -1,6 +1,29 @@
 @props(['listing', 'editable' => false])
 
-<div class="bg-white rounded-lg overflow-hidden border {{ $listing->is_sold_out ? '' : 'hover:shadow' }}">
+@php
+    $isOwner = auth()->id() === $listing->seller_id;
+    $isFavorited = (bool) ($listing->is_favorited ?? false);
+@endphp
+
+<div class="relative bg-white rounded-lg overflow-hidden border {{ $listing->is_sold_out ? '' : 'hover:shadow' }}">
+    @if (! $isOwner)
+        <div class="absolute top-2 right-2 z-10">
+            @auth
+                <form method="POST" action="{{ route('favorites.toggle', $listing) }}">
+                    @csrf
+                    <button type="submit"
+                            aria-label="{{ $isFavorited ? 'Remove from saved' : 'Save item' }}"
+                            class="w-9 h-9 flex items-center justify-center rounded-full bg-white/90 shadow text-xl {{ $isFavorited ? 'text-red-600' : 'text-gray-500' }}">
+                        {{ $isFavorited ? '♥' : '♡' }}
+                    </button>
+                </form>
+            @else
+                <a href="{{ route('login') }}" aria-label="Log in to save"
+                   class="w-9 h-9 flex items-center justify-center rounded-full bg-white/90 shadow text-xl text-gray-500">♡</a>
+            @endauth
+        </div>
+    @endif
+
     <a href="{{ route('listings.show', $listing) }}">
         <div class="relative">
             @if ($listing->images->first())

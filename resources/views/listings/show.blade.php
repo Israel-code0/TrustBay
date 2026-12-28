@@ -21,6 +21,10 @@
                 @endif
             </p>
 
+            @if ($savedCount > 0)
+                <p class="text-sm text-gray-500 mt-1">♥ {{ $savedCount }} {{ \Illuminate\Support\Str::plural('person', $savedCount) }} saved this</p>
+            @endif
+
             <p class="text-sm text-gray-600 mt-2">
                 {{ ucfirst(str_replace('_', ' ', $listing->condition)) }} · {{ $listing->city }} · {{ $listing->category->name }}
             </p>
@@ -43,17 +47,31 @@
                         @method('DELETE')
                         <button class="text-red-600 underline">Delete listing</button>
                     </form>
-                @elseif ($listing->is_sold_out)
-                    <button disabled class="mt-6 bg-gray-300 text-gray-600 px-6 py-3 rounded">Out of stock</button>
                 @else
-                    <button disabled class="mt-6 bg-gray-300 text-gray-600 px-6 py-3 rounded">Buy now (coming next)</button>
+                    <div class="mt-6 flex items-center gap-3">
+                        @if ($listing->is_sold_out)
+                            <button disabled class="bg-gray-300 text-gray-600 px-6 py-3 rounded">Out of stock</button>
+                        @else
+                            <button disabled class="bg-gray-300 text-gray-600 px-6 py-3 rounded">Buy now (coming next)</button>
+                        @endif
+
+                        <form method="POST" action="{{ route('favorites.toggle', $listing) }}">
+                            @csrf
+                            <button type="submit" class="px-4 py-3 rounded border {{ $isSaved ? 'text-red-600 border-red-300 bg-red-50' : 'text-gray-700' }}">
+                                {{ $isSaved ? '♥ Saved' : '♡ Save' }}
+                            </button>
+                        </form>
+                    </div>
                 @endif
             @else
-                @if ($listing->is_sold_out)
-                    <button disabled class="mt-6 bg-gray-300 text-gray-600 px-6 py-3 rounded">Out of stock</button>
-                @else
-                    <a href="{{ route('login') }}" class="inline-block mt-6 bg-black text-white px-6 py-3 rounded">Log in to buy</a>
-                @endif
+                <div class="mt-6 flex items-center gap-3">
+                    @if ($listing->is_sold_out)
+                        <button disabled class="bg-gray-300 text-gray-600 px-6 py-3 rounded">Out of stock</button>
+                    @else
+                        <a href="{{ route('login') }}" class="inline-block bg-black text-white px-6 py-3 rounded">Log in to buy</a>
+                    @endif
+                    <a href="{{ route('login') }}" class="px-4 py-3 rounded border text-gray-700">♡ Save</a>
+                </div>
             @endauth
         </div>
     </div>

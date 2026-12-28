@@ -14,6 +14,7 @@ class ListingController extends Controller
     public function index(Request $request)
     {
         $listings = Listing::with(['images', 'category', 'seller'])
+        ->withExists(['favoritedBy as is_favorited' => fn ($q) => $q->where('users.id', auth()->id())])
             ->whereIn('status', ['active', 'sold'])
             ->orderByRaw("status = 'sold' asc")
             ->when($request->q, function ($query, $term) {
@@ -38,14 +39,23 @@ class ListingController extends Controller
     public function show(Request $request, Listing $listing)
     {
         if ($listing->status === 'hidden' && $listing->seller_id !== $request->user()?->id) {
-        abort(404);
+            abort(404);
         }
 
         $listing->load(['images', 'seller', 'category']);
 
-        return view('listings.show', ['listing' => $listing]);
-    }
+        $savedCount = $listing->favoritedBy()->count();
+        $isSaved = $request->user()
+            ? $request->user()->favorites()->where('listings.id', $listing->id)->exists()
+            : false;
 
+        return view('listings.show', [
+            'listing' => $listing,
+            'savedCount' => $savedCount,
+            'isSaved' => $isSaved,
+        ]);
+    }
+    
     public function create()
     {
         return view('listings.create', [

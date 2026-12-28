@@ -51,4 +51,9 @@ class Listing extends Model
 
         return $this->quantity <= 3 ? 'text-amber-600' : 'text-green-700';
     }
+
+    public function favoritedBy()
+    {
+        return $this->belongsToMany(User::class, 'favorites')->withTimestamps();
+    }
 }
