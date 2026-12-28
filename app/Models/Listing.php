@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+class Listing extends Model
+{
+    use HasUuids;
+
+    protected $fillable = [
+        'seller_id', 'category_id', 'title', 'description',
+        'price', 'currency', 'condition', 'status', 'city',
+    ];
+
+    public function seller()
+    {
+        return $this->belongsTo(User::class, 'seller_id');
+    }
+
+    public function category()
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    public function images()
+    {
+        return $this->hasMany(ListingImage::class);
+    }
+
+    public function getPriceFormattedAttribute(): string
+    {
+        $symbol = $this->currency === 'NGN' ? '₦' : $this->currency . ' ';
+        return $symbol . number_format((float) $this->price, 2);
+    }
+}
