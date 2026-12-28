@@ -24,13 +24,16 @@ class ConversationController extends Controller
         return view('conversations.index', ['conversations' => $conversations]);
     }
 
-    // Called by the "Message seller" button on a listing page
     public function start(Request $request, Listing $listing)
     {
         $user = $request->user();
 
         abort_if($listing->seller_id === $user->id, 403);
-        abort_if($listing->status === 'hidden', 404);
+        abort_if(in_array($listing->status, ['hidden', 'removed']), 404);
+
+        if ($user->hasBlockWith($listing->seller)) {
+            return back()->with('status', "You can't message this seller.");
+        }
 
         $conversation = Conversation::firstOrCreate(
             ['listing_id' => $listing->id, 'buyer_id' => $user->id],
@@ -46,7 +49,6 @@ class ConversationController extends Controller
 
         abort_unless($conversation->includes($user), 403);
 
-        // Opening the chat marks the other person's messages as read
         Message::where('conversation_id', $conversation->id)
             ->whereNull('read_at')
             ->where('sender_id', '!=', $user->id)
@@ -59,9 +61,13 @@ class ConversationController extends Controller
             'messages' => fn ($q) => $q->oldest()->with('sender'),
         ]);
 
+        $other = $conversation->otherParty($user);
+
         return view('conversations.show', [
             'conversation' => $conversation,
-            'other' => $conversation->otherParty($user),
+            'other' => $other,
+            'iBlocked' => $user->hasBlocked($other),
+            'canReply' => ! $user->hasBlockWith($other),
         ]);
     }
 
@@ -70,6 +76,10 @@ class ConversationController extends Controller
         $user = $request->user();
 
         abort_unless($conversation->includes($user), 403);
+
+        if ($user->hasBlockWith($conversation->otherParty($user))) {
+            return back()->withErrors(['body' => "You can't send messages in this conversation."]);
+        }
 
         $data = $request->validate([
             'body' => ['required', 'string', 'max:2000'],

@@ -21,7 +21,7 @@
                 </div>
                 <p class="text-sm text-gray-600 truncate">
                     {{ $conversation->listing->title }}
-                    · <span class="text-xs px-1.5 py-0.5 rounded bg-gray-100">{{ $iAmBuying ? 'Buying' : 'Selling' }}</span>
+                    · <span class="text-xs px-1.5 py-0.5 rounded bg-gray-100">{{ $iAmBuying ? 'Selling' : 'Buying' }}</span>
                 </p>
                 <p class="text-sm truncate {{ $conversation->unread_count ? 'font-semibold text-gray-900' : 'text-gray-500' }}">
                     {{ $last?->sender_id === auth()->id() ? 'You: ' : '' }}{{ \Illuminate\Support\Str::limit($last?->body, 80) }}

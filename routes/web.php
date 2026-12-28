@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\BlockController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\ListingController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
 // Public pages
@@ -34,9 +37,37 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:30,1')
         ->name('conversations.store');
 
+    Route::get('/listings/{listing}/report', [ReportController::class, 'createListing'])->name('reports.listing.create');
+    Route::post('/listings/{listing}/report', [ReportController::class, 'storeListing'])
+        ->middleware('throttle:5,1')
+        ->name('reports.listing.store');
+    Route::get('/members/{user}/report', [ReportController::class, 'createUser'])->name('reports.user.create');
+    Route::post('/members/{user}/report', [ReportController::class, 'storeUser'])
+        ->middleware('throttle:5,1')
+        ->name('reports.user.store');
+
+    Route::post('/members/{user}/block', [BlockController::class, 'store'])->name('blocks.store');
+    Route::delete('/members/{user}/block', [BlockController::class, 'destroy'])->name('blocks.destroy');
+
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+// Admin only
+Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::redirect('/', '/admin/reports');
+
+    Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
+    Route::get('/reports/{report}', [AdminController::class, 'showReport'])->name('reports.show');
+    Route::patch('/reports/{report}', [AdminController::class, 'updateReport'])->name('reports.update');
+
+    Route::post('/listings/{listing}/remove', [AdminController::class, 'removeListing'])->name('listings.remove');
+    Route::post('/listings/{listing}/restore', [AdminController::class, 'restoreListing'])->name('listings.restore');
+
+    Route::get('/users', [AdminController::class, 'users'])->name('users');
+    Route::post('/users/{user}/suspend', [AdminController::class, 'suspendUser'])->name('users.suspend');
+    Route::post('/users/{user}/unsuspend', [AdminController::class, 'unsuspendUser'])->name('users.unsuspend');
 });
 
 // Must stay below /listings/create

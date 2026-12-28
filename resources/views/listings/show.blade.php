@@ -1,4 +1,10 @@
 <x-public-layout :title="$listing->title">
+    @if ($listing->status === 'removed')
+        <div class="mb-4 p-3 bg-red-100 text-red-800 rounded">
+            This listing was removed by a moderator and is not visible to buyers.
+        </div>
+    @endif
+
     <div class="grid md:grid-cols-2 gap-6">
         <div>
             @forelse ($listing->images as $image)
@@ -67,6 +73,10 @@
                             </button>
                         </form>
                     </div>
+
+                    <p class="mt-4 text-sm">
+                        <a href="{{ route('reports.listing.create', $listing) }}" class="text-gray-500 underline">⚑ Report this listing</a>
+                    </p>
                 @endif
             @else
                 <div class="mt-6 flex flex-wrap items-center gap-3">

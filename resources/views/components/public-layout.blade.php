@@ -15,6 +15,9 @@
             @auth
                 @php $unread = auth()->user()->unreadMessagesCount(); @endphp
                 <a href="{{ route('listings.create') }}" class="bg-black text-white px-3 py-2 rounded">Sell</a>
+                @if (auth()->user()->is_admin)
+                    <a href="{{ route('admin.reports') }}" class="text-red-700 font-medium">Admin</a>
+                @endif
                 <a href="{{ route('conversations.index') }}">
                     ✉ Messages
                     @if ($unread > 0)
@@ -23,7 +26,7 @@
                 </a>
                 <a href="{{ route('favorites.index') }}">♥ Saved</a>
                 <a href="{{ route('listings.mine') }}">Selling</a>
-                <a href="{{ route('members.show', auth()->user()) }}">My profile</a>
+                <a href="{{ route('members.show', auth()->user()) }}">My Listing</a>
                 <a href="{{ route('profile.edit') }}">Settings</a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

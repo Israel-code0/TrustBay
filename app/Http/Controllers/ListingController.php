@@ -69,17 +69,20 @@ class ListingController extends Controller
     ]);
 }
 
-    public function show(Request $request, Listing $listing)
+   public function show(Request $request, Listing $listing)
     {
-        if ($listing->status === 'hidden' && $listing->seller_id !== $request->user()?->id) {
+        $viewer = $request->user();
+        $canSeeHidden = $viewer && ($viewer->id === $listing->seller_id || $viewer->is_admin);
+
+        if (in_array($listing->status, ['hidden', 'removed']) && ! $canSeeHidden) {
             abort(404);
         }
 
         $listing->load(['images', 'seller', 'category']);
 
         $savedCount = $listing->favoritedBy()->count();
-        $isSaved = $request->user()
-            ? $request->user()->favorites()->where('listings.id', $listing->id)->exists()
+        $isSaved = $viewer
+            ? $viewer->favorites()->where('listings.id', $listing->id)->exists()
             : false;
 
         return view('listings.show', [
@@ -144,9 +147,14 @@ class ListingController extends Controller
         return view('listings.mine', ['listings' => $listings]);
     }
 
-    public function edit(Request $request, Listing $listing)
+   public function edit(Request $request, Listing $listing)
     {
         abort_unless($listing->seller_id === $request->user()->id, 403);
+
+        if ($listing->status === 'removed') {
+            return redirect()->route('listings.show', $listing)
+                ->with('status', 'This listing was removed by a moderator and can no longer be edited.');
+        }
 
         $listing->load('images');
 
@@ -154,11 +162,16 @@ class ListingController extends Controller
             'listing' => $listing,
             'categories' => Category::orderBy('name')->get(),
         ]);
-    }
+    }  
 
     public function update(Request $request, Listing $listing)
     {
         abort_unless($listing->seller_id === $request->user()->id, 403);
+
+        if ($listing->status === 'removed') {
+            return redirect()->route('listings.show', $listing)
+                ->with('status', 'This listing was removed by a moderator and can no longer be edited.');
+        }
 
         $data = $request->validate([
             'title' => ['required', 'string', 'max:120'],

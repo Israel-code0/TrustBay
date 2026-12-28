@@ -49,6 +49,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_admin' => 'boolean',
+            'suspended_at' => 'datetime',
         ];
     }
 
@@ -70,5 +72,38 @@ class User extends Authenticatable
                 $q->where(fn ($c) => $c->where('buyer_id', $this->id)->orWhere('seller_id', $this->id));
             })
             ->count();
+    }
+
+    public function listings()
+    {
+        return $this->hasMany(Listing::class, 'seller_id');
+    }
+
+    public function reportsAgainst()
+    {
+        return $this->hasMany(Report::class, 'reported_user_id');
+    }
+
+    public function blockedUsers()
+    {
+        return $this->belongsToMany(User::class, 'blocks', 'blocker_id', 'blocked_id')->withTimestamps();
+    }
+
+    // Did I block this person?
+    public function hasBlocked(User $other): bool
+    {
+        return \Illuminate\Support\Facades\DB::table('blocks')
+            ->where('blocker_id', $this->id)
+            ->where('blocked_id', $other->id)
+            ->exists();
+    }
+
+    // Has either of us blocked the other?
+    public function hasBlockWith(User $other): bool
+    {
+        return \Illuminate\Support\Facades\DB::table('blocks')
+            ->where(fn ($q) => $q->where('blocker_id', $this->id)->where('blocked_id', $other->id))
+            ->orWhere(fn ($q) => $q->where('blocker_id', $other->id)->where('blocked_id', $this->id))
+            ->exists();
     }
 }
