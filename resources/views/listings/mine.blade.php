@@ -8,7 +8,7 @@
         <div class="flex items-center justify-between gap-4 bg-white border rounded-lg p-3 mb-3">
             <a href="{{ route('listings.show', $listing) }}" class="flex items-center gap-4 flex-1 min-w-0">
                 @if ($listing->images->first())
-                    <img src="{{ asset('storage/' . $listing->images->first()->path) }}" class="w-16 h-16 object-cover rounded {{ $listing->is_sold_out ? 'grayscale opacity-60' : '' }}" alt="">
+                    <img src="{{ $listing->images->first()->thumb_url }}" alt="">
                 @else
                     <div class="w-16 h-16 bg-gray-200 rounded"></div>
                 @endif

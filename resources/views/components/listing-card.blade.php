@@ -27,7 +27,7 @@
     <a href="{{ route('listings.show', $listing) }}">
         <div class="relative">
             @if ($listing->images->first())
-                <img src="{{ asset('storage/' . $listing->images->first()->path) }}" alt="{{ $listing->title }}"
+                <img src="{{ $listing->images->first()->thumb_url }}"
                      class="w-full h-40 object-cover {{ $listing->is_sold_out ? 'grayscale opacity-60' : '' }}" loading="lazy">
             @else
                 <div class="w-full h-40 bg-gray-200"></div>

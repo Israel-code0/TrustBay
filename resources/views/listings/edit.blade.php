@@ -16,7 +16,7 @@
         <div class="grid grid-cols-3 gap-3">
             @foreach ($listing->images as $image)
                 <div>
-                    <img src="{{ asset('storage/' . $image->path) }}" alt="" class="w-full h-24 object-cover rounded">
+                    <img src="{{ $image->thumb_url }}" alt="" class="w-full h-24 object-cover rounded">
                     <form method="POST" action="{{ route('listings.images.destroy', [$listing, $image]) }}" onsubmit="return confirm('Remove this photo?')">
                         @csrf
                         @method('DELETE')

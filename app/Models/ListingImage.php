@@ -6,16 +6,16 @@ use Illuminate\Database\Eloquent\Model;
 
 class ListingImage extends Model
 {
-    protected $fillable = ['listing_id', 'path'];
+    protected $fillable = ['listing_id', 'path', 'thumb_path'];
 
-    public function images()
+    public function getUrlAttribute(): string
     {
-        return $this->hasMany(ListingImage::class);
+        return asset('storage/' . $this->path);
     }
 
-    public function getPriceFormattedAttribute(): string
+    // Old photos have no thumbnail yet, so they fall back to the full image
+    public function getThumbUrlAttribute(): string
     {
-        $symbol = $this->currency === 'NGN' ? '₦' : $this->currency . ' ';
-        return $symbol . number_format($this->price_minor / 100, 2);
+        return asset('storage/' . ($this->thumb_path ?: $this->path));
     }
 }

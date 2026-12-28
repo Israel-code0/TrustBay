@@ -5,16 +5,20 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Models\ListingImage;
+use App\Services\ListingImageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class ListingController extends Controller
 {
+    public function __construct(private ListingImageService $images)
+    {
+    }
+
     public function index(Request $request)
     {
         $listings = Listing::with(['images', 'category', 'seller'])
-        ->withExists(['favoritedBy as is_favorited' => fn ($q) => $q->where('users.id', auth()->id())])
+            ->withExists(['favoritedBy as is_favorited' => fn ($q) => $q->where('users.id', auth()->id())])
             ->whereIn('status', ['active', 'sold'])
             ->orderByRaw("status = 'sold' asc")
             ->when($request->q, function ($query, $term) {
@@ -55,7 +59,7 @@ class ListingController extends Controller
             'isSaved' => $isSaved,
         ]);
     }
-    
+
     public function create()
     {
         return view('listings.create', [
@@ -70,11 +74,11 @@ class ListingController extends Controller
             'category_id' => ['required', 'exists:categories,id'],
             'description' => ['required', 'string', 'max:5000'],
             'price' => ['required', 'numeric', 'min:1', 'max:100000000'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'condition' => ['required', 'in:new,like_new,good,fair'],
             'city' => ['required', 'string', 'max:80'],
             'photos' => ['required', 'array', 'min:1', 'max:6'],
-            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
         ]);
 
         $listing = DB::transaction(function () use ($data, $request) {
@@ -84,16 +88,14 @@ class ListingController extends Controller
                 'title' => $data['title'],
                 'description' => $data['description'],
                 'price' => round($data['price'], 2),
+                'quantity' => $data['quantity'],
                 'currency' => 'NGN',
                 'condition' => $data['condition'],
                 'city' => $data['city'],
-                'quantity' => $data['quantity'],
             ]);
 
             foreach ($request->file('photos') as $photo) {
-                $listing->images()->create([
-                    'path' => $photo->store('listings', 'public'),
-                ]);
+                $listing->images()->create($this->images->store($photo));
             }
 
             return $listing;
@@ -125,7 +127,7 @@ class ListingController extends Controller
         ]);
     }
 
-   public function update(Request $request, Listing $listing)
+    public function update(Request $request, Listing $listing)
     {
         abort_unless($listing->seller_id === $request->user()->id, 403);
 
@@ -139,7 +141,7 @@ class ListingController extends Controller
             'city' => ['required', 'string', 'max:80'],
             'status' => ['required', 'in:active,sold,hidden'],
             'photos' => ['nullable', 'array'],
-            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
         ]);
 
         $newPhotos = $request->file('photos', []);
@@ -170,9 +172,7 @@ class ListingController extends Controller
             ]);
 
             foreach ($newPhotos as $photo) {
-                $listing->images()->create([
-                    'path' => $photo->store('listings', 'public'),
-                ]);
+                $listing->images()->create($this->images->store($photo));
             }
         });
 
@@ -189,7 +189,7 @@ class ListingController extends Controller
             return back()->withErrors(['photos' => 'A listing needs at least one photo.']);
         }
 
-        Storage::disk('public')->delete($image->path);
+        $this->images->delete($image->path, $image->thumb_path);
         $image->delete();
 
         return back()->with('status', 'Photo removed.');
@@ -200,7 +200,7 @@ class ListingController extends Controller
         abort_unless($listing->seller_id === $request->user()->id, 403);
 
         foreach ($listing->images as $image) {
-            Storage::disk('public')->delete($image->path);
+            $this->images->delete($image->path, $image->thumb_path);
         }
 
         $listing->delete();
