@@ -12,17 +12,16 @@
 
             @if ($listing->is_sold_out)
                 <span class="absolute top-2 left-2 bg-red-600 text-white text-xs font-semibold px-2 py-1 rounded">Out of stock</span>
-            @elseif ($listing->quantity > 1 && $listing->quantity <= 3)
-                <span class="absolute top-2 left-2 bg-amber-500 text-white text-xs font-semibold px-2 py-1 rounded">Only {{ $listing->quantity }} left</span>
             @endif
         </div>
         <div class="p-3">
             <p class="font-semibold {{ $listing->is_sold_out ? 'text-gray-400' : '' }}">{{ $listing->price_formatted }}</p>
             <p class="text-sm truncate">{{ $listing->title }}</p>
+            <p class="text-xs font-medium mt-1 {{ $listing->stock_color }}">{{ $listing->stock_label }}</p>
             <p class="text-xs text-gray-700 truncate mt-1">👤 {{ $listing->seller->display_name }}</p>
             <p class="text-xs text-gray-500">{{ $listing->city }}</p>
             @if ($editable)
-                <span class="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-gray-200 text-gray-700">{{ ucfirst($listing->status) }} · {{ $listing->quantity }} in stock</span>
+                <span class="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-gray-200 text-gray-700">{{ ucfirst($listing->status) }}</span>
             @endif
         </div>
     </a>

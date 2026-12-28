@@ -10,18 +10,16 @@
         </div>
 
         <div>
-            <h1 class="text-2xl font-bold">{{ $member->display_name }}</h1>
-            @if ($member->business_name)
-                <p class="text-sm text-gray-600">{{ $member->name }}</p>
-            @endif
+            <h1 class="text-2xl font-bold">{{ $listing->title }}</h1>
 
             <p class="text-3xl font-semibold mt-2">{{ $listing->price_formatted }}</p>
 
-            @if ($listing->is_sold_out)
-                <span class="inline-block mt-2 bg-red-600 text-white text-sm font-semibold px-3 py-1 rounded">Out of stock</span>
-            @else
-                <p class="text-sm text-gray-600 mt-1">{{ $listing->quantity }} available</p>
-            @endif
+            <p class="mt-2 font-semibold {{ $listing->stock_color }}">
+                {{ $listing->stock_label }}
+                @if (! $listing->is_sold_out && $listing->quantity <= 3)
+                    <span class="font-normal">· order soon</span>
+                @endif
+            </p>
 
             <p class="text-sm text-gray-600 mt-2">
                 {{ ucfirst(str_replace('_', ' ', $listing->condition)) }} · {{ $listing->city }} · {{ $listing->category->name }}
@@ -29,7 +27,7 @@
 
             <p class="mt-4 whitespace-pre-line">{{ $listing->description }}</p>
 
-           <p class="mt-4 text-sm text-gray-600">
+            <p class="mt-4 text-sm text-gray-600">
                 Listed by <a href="{{ route('members.show', $listing->seller) }}" class="underline font-medium">{{ $listing->seller->display_name }}</a>
                 @if ($listing->seller->business_name)
                     <span class="text-gray-500">({{ $listing->seller->name }})</span>
@@ -45,12 +43,10 @@
                         @method('DELETE')
                         <button class="text-red-600 underline">Delete listing</button>
                     </form>
+                @elseif ($listing->is_sold_out)
+                    <button disabled class="mt-6 bg-gray-300 text-gray-600 px-6 py-3 rounded">Out of stock</button>
                 @else
-                    @if ($listing->is_sold_out)
-                        <button disabled class="mt-6 bg-gray-300 text-gray-600 px-6 py-3 rounded">Out of stock</button>
-                    @else
-                        <button disabled class="mt-6 bg-gray-300 text-gray-600 px-6 py-3 rounded">Buy now (coming next)</button>
-                    @endif
+                    <button disabled class="mt-6 bg-gray-300 text-gray-600 px-6 py-3 rounded">Buy now (coming next)</button>
                 @endif
             @else
                 @if ($listing->is_sold_out)

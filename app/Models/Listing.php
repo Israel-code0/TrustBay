@@ -38,4 +38,17 @@ class Listing extends Model
     {
         return $this->status === 'sold' || $this->quantity < 1;
     }
+    public function getStockLabelAttribute(): string
+    {
+        return $this->is_sold_out ? 'Out of stock' : $this->quantity . ' in stock';
+    }
+
+    public function getStockColorAttribute(): string
+    {
+        if ($this->is_sold_out) {
+            return 'text-red-600';
+        }
+
+        return $this->quantity <= 3 ? 'text-amber-600' : 'text-green-700';
+    }
 }
