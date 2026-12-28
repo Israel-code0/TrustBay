@@ -8,9 +8,11 @@
         <div class="flex items-center justify-between gap-4 bg-white border rounded-lg p-3 mb-3">
             <a href="{{ route('listings.show', $listing) }}" class="flex items-center gap-4 flex-1 min-w-0">
                 @if ($listing->images->first())
-                    <img src="{{ $listing->images->first()->thumb_url }}" alt="">
+                    <img src="{{ $listing->images->first()->thumb_url }}" alt=""
+                         style="width:64px;height:64px;min-width:64px;object-fit:cover;border-radius:6px;"
+                         class="{{ $listing->is_sold_out ? 'grayscale opacity-60' : '' }}">
                 @else
-                    <div class="w-16 h-16 bg-gray-200 rounded"></div>
+                    <div style="width:64px;height:64px;min-width:64px;border-radius:6px;background:#e5e7eb;"></div>
                 @endif
                 <div class="min-w-0">
                     <p class="font-medium truncate">{{ $listing->title }}</p>
