@@ -15,30 +15,59 @@ class ListingController extends Controller
     {
     }
 
-    public function index(Request $request)
-    {
-        $listings = Listing::with(['images', 'category', 'seller'])
-            ->withExists(['favoritedBy as is_favorited' => fn ($q) => $q->where('users.id', auth()->id())])
-            ->whereIn('status', ['active', 'sold'])
-            ->orderByRaw("status = 'sold' asc")
-            ->when($request->q, function ($query, $term) {
-                $query->where(function ($w) use ($term) {
-                    $w->where('title', 'like', "%{$term}%")
-                      ->orWhere('description', 'like', "%{$term}%");
-                });
-            })
-            ->when($request->category, function ($query, $slug) {
-                $query->whereHas('category', fn ($c) => $c->where('slug', $slug));
-            })
-            ->latest()
-            ->paginate(12)
-            ->withQueryString();
+   public function index(Request $request)
+{
+    $filters = $request->validate([
+        'q' => ['nullable', 'string', 'max:100'],
+        'category' => ['nullable', 'string', 'max:100'],
+        'condition' => ['nullable', 'in:new,like_new,good,fair'],
+        'city' => ['nullable', 'string', 'max:80'],
+        'min_price' => ['nullable', 'numeric', 'min:0'],
+        'max_price' => ['nullable', 'numeric', 'min:0'],
+        'sort' => ['nullable', 'in:newest,price_asc,price_desc'],
+    ]);
 
-        return view('listings.index', [
-            'listings' => $listings,
-            'categories' => Category::orderBy('name')->get(),
-        ]);
-    }
+    $listings = Listing::with(['images', 'category', 'seller'])
+        ->withExists(['favoritedBy as is_favorited' => fn ($q) => $q->where('users.id', auth()->id())])
+        ->whereIn('status', ['active', 'sold'])
+        ->when($filters['q'] ?? null, function ($query, $term) {
+            $query->where(function ($w) use ($term) {
+                $w->where('title', 'like', "%{$term}%")
+                  ->orWhere('description', 'like', "%{$term}%");
+            });
+        })
+        ->when($filters['category'] ?? null, function ($query, $slug) {
+            $query->whereHas('category', fn ($c) => $c->where('slug', $slug));
+        })
+        ->when($filters['condition'] ?? null, fn ($query, $condition) => $query->where('condition', $condition))
+        ->when($filters['city'] ?? null, fn ($query, $city) => $query->where('city', $city))
+        ->when($filters['min_price'] ?? null, fn ($query, $min) => $query->where('price', '>=', $min))
+        ->when($filters['max_price'] ?? null, fn ($query, $max) => $query->where('price', '<=', $max))
+        // Sold-out items always go to the end, then the chosen sort applies
+        ->orderByRaw("status = 'sold' asc")
+        ->when(
+            $filters['sort'] ?? 'newest',
+            fn ($query, $sort) => match ($sort) {
+                'price_asc' => $query->orderBy('price'),
+                'price_desc' => $query->orderByDesc('price'),
+                default => $query->latest(),
+            }
+        )
+        ->paginate(12)
+        ->withQueryString();
+
+    $cities = Listing::whereIn('status', ['active', 'sold'])
+        ->whereNotNull('city')
+        ->distinct()
+        ->orderBy('city')
+        ->pluck('city');
+
+    return view('listings.index', [
+        'listings' => $listings,
+        'categories' => Category::orderBy('name')->get(),
+        'cities' => $cities,
+    ]);
+}
 
     public function show(Request $request, Listing $listing)
     {
