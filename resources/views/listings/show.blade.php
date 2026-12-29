@@ -7,12 +7,7 @@
 
     <div class="grid md:grid-cols-2 gap-6">
         <div>
-            @forelse ($listing->images as $image)
-                <img src="{{ $image->url }}" alt="{{ $listing->title }}"
-                     class="w-full rounded-lg mb-3 {{ $listing->is_sold_out ? 'grayscale opacity-60' : '' }}">
-            @empty
-                <div class="w-full h-64 bg-gray-200 rounded-lg"></div>
-            @endforelse
+            <x-image-slider :images="$listing->images" :alt="$listing->title" :dimmed="$listing->is_sold_out" />
         </div>
 
         <div>
