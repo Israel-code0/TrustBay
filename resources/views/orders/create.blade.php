@@ -33,6 +33,15 @@
             </div>
         </div>
 
+        @php [$readyFrom, $readyTo] = $listing->readyWindow(); @endphp
+        <div class="mb-4 p-3 rounded text-sm" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;">
+            ⏱ If you order today, your order should be ready
+            <strong>{{ \App\Support\ReadyWindow::format($readyFrom, $readyTo) }}</strong>.
+            <span class="block text-xs mt-1" style="color:#1d4ed8;">
+                The seller prepares it ({{ $listing->ready_label }}). Delivery time, if any, is extra and agreed with the seller.
+            </span>
+        </div>
+
         <form id="order-form" method="POST" action="{{ route('orders.store', $listing) }}"
               data-unit="{{ $listing->price }}" class="bg-white border rounded-lg p-6 space-y-4">
             @csrf

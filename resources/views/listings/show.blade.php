@@ -30,6 +30,10 @@
                 {{ ucfirst(str_replace('_', ' ', $listing->condition)) }} · {{ $listing->city }} · {{ $listing->category->name }}
             </p>
 
+            @unless ($listing->is_sold_out)
+                <p class="text-sm text-gray-600 mt-2">⏱ Ready time: <strong>{{ $listing->ready_label }}</strong></p>
+            @endunless
+
             <p class="mt-4 whitespace-pre-line">{{ $listing->description }}</p>
 
             <p class="mt-4 text-sm text-gray-600">

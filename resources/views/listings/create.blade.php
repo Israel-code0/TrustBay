@@ -64,6 +64,16 @@
             <input type="file" name="photos[]" multiple accept="image/*" required class="w-full">
         </div>
 
+        <div>
+            <label class="block text-sm font-medium">How long do you need to get an order ready?</label>
+            <select name="processing" required class="w-full rounded border-gray-300">
+                @foreach (\App\Models\Listing::READY_OPTIONS as $key => $option)
+                    <option value="{{ $key }}" @selected(old('processing', '3-5') === $key)>{{ $option['label'] }}</option>
+                @endforeach
+            </select>
+            <p class="text-xs text-gray-500 mt-1">Buyers see this estimate. Be realistic: late orders hurt your reputation.</p>
+        </div>
+
         <button class="bg-black text-white px-5 py-2 rounded">Publish listing</button>
     </form>
 </x-public-layout>

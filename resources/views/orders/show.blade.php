@@ -55,6 +55,15 @@
             </div>
         </div>
 
+        @if ($order->ready_label && in_array($order->status, ['pending', 'confirmed', 'shipped'], true))
+            <div class="mt-4 p-3 rounded text-sm" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;">
+                ⏱ This order should be ready <strong>{{ $order->ready_label }}</strong>.
+                @if ($order->delivery_method === 'delivery')
+                    <span class="block text-xs mt-1" style="color:#1d4ed8;">Delivery time is extra and agreed with the seller.</span>
+                @endif
+            </div>
+        @endif
+
         <div class="bg-white border rounded-lg p-4 mt-4 space-y-1 text-sm">
             <h2 class="font-semibold text-base mb-1">{{ $isPickup ? 'Pickup' : 'Delivery' }} details</h2>
             <p><span class="text-gray-500">Name:</span> {{ $order->recipient_name }}</p>

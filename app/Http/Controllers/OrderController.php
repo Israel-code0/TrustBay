@@ -88,6 +88,7 @@ class OrderController extends Controller
             // Work in whole kobo to avoid rounding errors
             $unitKobo = (int) round(((float) $locked->price) * 100);
             $isDelivery = $data['delivery_method'] === 'delivery';
+            [$readyFrom, $readyTo] = $locked->readyWindow();
 
             return Order::create([
                 'listing_id' => $locked->id,
@@ -104,6 +105,8 @@ class OrderController extends Controller
                 'address' => $isDelivery ? trim($data['address']) : null,
                 'city' => $isDelivery ? trim($data['city']) : null,
                 'note' => $data['note'] ?? null,
+                'ready_from' => $readyFrom->toDateString(),
+                'ready_to' => $readyTo->toDateString(),
             ]);
         });
 

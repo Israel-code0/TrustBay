@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ReadyWindow;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -30,13 +31,16 @@ class Order extends Model
     protected $fillable = [
         'listing_id', 'buyer_id', 'seller_id', 'listing_title', 'quantity',
         'unit_price', 'total', 'currency', 'delivery_method', 'recipient_name',
-        'phone', 'address', 'city', 'note', 'status', 'cancelled_by',
+        'phone', 'address', 'city', 'note', 'ready_from', 'ready_to',
+        'status', 'cancelled_by',
         'confirmed_at', 'shipped_at', 'completed_at', 'cancelled_at',
     ];
 
     protected $casts = [
         'unit_price' => 'decimal:2',
         'total' => 'decimal:2',
+        'ready_from' => 'date',
+        'ready_to' => 'date',
         'confirmed_at' => 'datetime',
         'shipped_at' => 'datetime',
         'completed_at' => 'datetime',
@@ -78,6 +82,15 @@ class Order extends Model
     public function getStatusStyleAttribute(): string
     {
         return self::STATUS_STYLES[$this->status] ?? '';
+    }
+
+    public function getReadyLabelAttribute(): ?string
+    {
+        if (! $this->ready_from || ! $this->ready_to) {
+            return null;
+        }
+
+        return ReadyWindow::format($this->ready_from, $this->ready_to);
     }
 
     public function formatMoney($amount): string
