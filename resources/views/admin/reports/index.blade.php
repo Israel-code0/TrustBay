@@ -1,4 +1,5 @@
 <x-public-layout title="Admin: Reports">
+    <x-admin-nav />
     <div class="flex items-center justify-between mb-4">
         <h1 class="text-2xl font-bold">Reports</h1>
         <a href="{{ route('admin.users') }}" class="text-sm underline">Manage users →</a>

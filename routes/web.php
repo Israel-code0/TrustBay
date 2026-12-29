@@ -76,6 +76,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/reports/{report}', [AdminController::class, 'showReport'])->name('reports.show');
     Route::patch('/reports/{report}', [AdminController::class, 'updateReport'])->name('reports.update');
 
+    Route::get('/orders', [AdminController::class, 'orders'])->name('orders');
+    Route::get('/orders/{order}', [AdminController::class, 'showOrder'])->name('orders.show');
+
     Route::post('/listings/{listing}/remove', [AdminController::class, 'removeListing'])->name('listings.remove');
     Route::post('/listings/{listing}/restore', [AdminController::class, 'restoreListing'])->name('listings.restore');
 

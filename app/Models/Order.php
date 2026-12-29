@@ -109,4 +109,21 @@ class Order extends Model
     {
         return $this->formatMoney($this->unit_price);
     }
+
+    public function getAdminStatusLabelAttribute(): string
+    {
+        if ($this->status === 'cancelled') {
+            return $this->cancelled_by === 'seller' ? 'Declined by seller' : 'Cancelled by buyer';
+        }
+
+        return $this->status_label;
+    }
+
+    // Still open, but the promised ready date has passed
+    public function getIsOverdueAttribute(): bool
+    {
+        return in_array($this->status, ['pending', 'confirmed', 'shipped'], true)
+            && $this->ready_to
+            && $this->ready_to->lt(now()->startOfDay());
+    }
 }
