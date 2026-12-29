@@ -106,4 +106,19 @@ class User extends Authenticatable implements MustVerifyEmail
             ->orWhere(fn ($q) => $q->where('blocker_id', $other->id)->where('blocked_id', $this->id))
             ->exists();
     }
+
+    public function purchases()
+    {
+        return $this->hasMany(Order::class, 'buyer_id');
+    }
+
+    public function sales()
+    {
+        return $this->hasMany(Order::class, 'seller_id');
+    }
+
+    public function pendingSalesCount(): int
+    {
+        return $this->sales()->where('status', 'pending')->count();
+    }
 }

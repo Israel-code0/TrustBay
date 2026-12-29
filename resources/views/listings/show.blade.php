@@ -53,7 +53,11 @@
                         @if ($listing->is_sold_out)
                             <button disabled class="bg-gray-300 text-gray-600 px-6 py-3 rounded">Out of stock</button>
                         @else
-                            <button disabled class="bg-gray-300 text-gray-600 px-6 py-3 rounded">Buy now (coming next)</button>
+                            <form method="GET" action="{{ route('orders.create', $listing) }}" class="flex items-center gap-2">
+                                <input type="number" name="quantity" value="1" min="1" max="{{ $listing->quantity }}"
+                                       aria-label="Quantity" style="width:80px;" class="rounded border-gray-300">
+                                <button class="bg-black text-white px-6 py-3 rounded">Buy now</button>
+                            </form>
                         @endif
 
                         <form method="POST" action="{{ route('conversations.start', $listing) }}">

@@ -6,6 +6,7 @@ use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\ListingController;
 use App\Http\Controllers\MemberController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
@@ -33,6 +34,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/listings/{listing}', [ListingController::class, 'update'])->name('listings.update');
     Route::delete('/listings/{listing}', [ListingController::class, 'destroy'])->name('listings.destroy');
     Route::delete('/listings/{listing}/images/{image}', [ListingController::class, 'destroyImage'])->name('listings.images.destroy');
+
+    Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+    Route::get('/listings/{listing}/buy', [OrderController::class, 'create'])->name('orders.create');
+    Route::post('/listings/{listing}/buy', [OrderController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('orders.store');
+    Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::post('/orders/{order}/{action}', [OrderController::class, 'transition'])
+        ->where('action', 'confirm|ship|receive|cancel')
+        ->name('orders.transition');
 
     Route::get('/saved', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/listings/{listing}/favorite', [FavoriteController::class, 'toggle'])->name('favorites.toggle');

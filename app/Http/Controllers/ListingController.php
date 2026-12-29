@@ -241,6 +241,10 @@ class ListingController extends Controller
     {
         abort_unless($listing->seller_id === $request->user()->id, 403);
 
+        if ($listing->orders()->whereIn('status', ['pending', 'confirmed', 'shipped'])->exists()) {
+            return back()->with('status', 'This listing has open orders. Complete or cancel them before deleting it.');
+        }
+
         foreach ($listing->images as $image) {
             $this->images->delete($image->path, $image->thumb_path);
         }
