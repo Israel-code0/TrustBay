@@ -12,6 +12,7 @@ class Order extends Model
     use HasUuids;
 
     public const STATUS_LABELS = [
+        'awaiting_payment' => 'Awaiting payment',
         'pending' => 'Awaiting seller',
         'confirmed' => 'Confirmed',
         'shipped' => 'Shipped or ready',
@@ -21,6 +22,7 @@ class Order extends Model
 
     // Inline styles, so badges don't depend on the Tailwind build
     public const STATUS_STYLES = [
+        'awaiting_payment' => 'background:#fee2e2;color:#991b1b;',
         'pending' => 'background:#fef3c7;color:#92400e;',
         'confirmed' => 'background:#dbeafe;color:#1e40af;',
         'shipped' => 'background:#ede9fe;color:#5b21b6;',
@@ -32,7 +34,8 @@ class Order extends Model
         'listing_id', 'buyer_id', 'seller_id', 'listing_title', 'quantity',
         'unit_price', 'total', 'currency', 'delivery_method', 'recipient_name',
         'phone', 'address', 'city', 'note', 'ready_from', 'ready_to',
-        'status', 'cancelled_by',
+        'ready_min_days', 'ready_max_days', 'status', 'cancelled_by',
+        'paid_at', 'payment_expires_at',
         'confirmed_at', 'shipped_at', 'completed_at', 'cancelled_at',
     ];
 
@@ -41,6 +44,8 @@ class Order extends Model
         'total' => 'decimal:2',
         'ready_from' => 'date',
         'ready_to' => 'date',
+        'paid_at' => 'datetime',
+        'payment_expires_at' => 'datetime',
         'confirmed_at' => 'datetime',
         'shipped_at' => 'datetime',
         'completed_at' => 'datetime',
@@ -69,6 +74,11 @@ class Order extends Model
         return $this->belongsTo(User::class, 'seller_id');
     }
 
+    public function payments()
+    {
+        return $this->hasMany(Payment::class);
+    }
+
     public function involves(User $user): bool
     {
         return in_array($user->id, [$this->buyer_id, $this->seller_id], true);
@@ -84,6 +94,28 @@ class Order extends Model
         return self::STATUS_STYLES[$this->status] ?? '';
     }
 
+    public function getAdminStatusLabelAttribute(): string
+    {
+        if ($this->status === 'cancelled') {
+            return match ($this->cancelled_by) {
+                'seller' => 'Declined by seller',
+                'system' => 'Expired (unpaid)',
+                default => 'Cancelled by buyer',
+            };
+        }
+
+        return $this->status_label;
+    }
+
+    // Still open, but the promised ready date has passed
+    public function getIsOverdueAttribute(): bool
+    {
+        return in_array($this->status, ['pending', 'confirmed', 'shipped'], true)
+            && $this->ready_to
+            && $this->ready_to->lt(now()->startOfDay());
+    }
+
+    // "from 12th to 18th of January", or null for orders placed before this feature
     public function getReadyLabelAttribute(): ?string
     {
         if (! $this->ready_from || ! $this->ready_to) {
@@ -91,6 +123,31 @@ class Order extends Model
         }
 
         return ReadyWindow::format($this->ready_from, $this->ready_to);
+    }
+
+    /**
+     * Put the items back on sale. Call this inside a database transaction.
+     */
+    public function releaseStock(): void
+    {
+        if (! $this->listing_id) {
+            return;
+        }
+
+        $listing = Listing::whereKey($this->listing_id)->lockForUpdate()->first();
+
+        if (! $listing) {
+            return;
+        }
+
+        $wasSoldOut = $listing->quantity < 1;
+        $listing->quantity += $this->quantity;
+
+        if ($wasSoldOut && $listing->status === 'sold') {
+            $listing->status = 'active';
+        }
+
+        $listing->save();
     }
 
     public function formatMoney($amount): string
@@ -108,22 +165,5 @@ class Order extends Model
     public function getUnitPriceFormattedAttribute(): string
     {
         return $this->formatMoney($this->unit_price);
-    }
-
-    public function getAdminStatusLabelAttribute(): string
-    {
-        if ($this->status === 'cancelled') {
-            return $this->cancelled_by === 'seller' ? 'Declined by seller' : 'Cancelled by buyer';
-        }
-
-        return $this->status_label;
-    }
-
-    // Still open, but the promised ready date has passed
-    public function getIsOverdueAttribute(): bool
-    {
-        return in_array($this->status, ['pending', 'confirmed', 'shipped'], true)
-            && $this->ready_to
-            && $this->ready_to->lt(now()->startOfDay());
     }
 }

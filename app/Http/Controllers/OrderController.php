@@ -5,12 +5,19 @@ namespace App\Http\Controllers;
 use App\Models\Listing;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\OrderPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class OrderController extends Controller
 {
+    public function __construct(private OrderPaymentService $payments)
+    {
+    }
+
     public function index(Request $request)
     {
         $user = $request->user();
@@ -18,6 +25,8 @@ class OrderController extends Controller
 
         $orders = Order::with(['buyer', 'seller', 'listing.images'])
             ->where($tab === 'buying' ? 'buyer_id' : 'seller_id', $user->id)
+            // Sellers only see orders that have been paid
+            ->when($tab === 'selling', fn ($q) => $q->whereNotNull('paid_at'))
             ->latest()
             ->paginate(15)
             ->withQueryString();
@@ -34,6 +43,9 @@ class OrderController extends Controller
         $user = $request->user();
 
         abort_if(in_array($listing->status, ['hidden', 'removed'], true), 404);
+
+        $this->payments->expireDueForListing($listing);
+        $listing->refresh();
 
         if ($reason = $this->unavailableReason($listing, $user)) {
             return redirect()->route('listings.show', $listing)->with('status', $reason);
@@ -65,6 +77,9 @@ class OrderController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
+        // Free up stock held by buyers who never paid
+        $this->payments->expireDueForListing($listing);
+
         $order = DB::transaction(function () use ($listing, $user, $data) {
             // Lock the listing so two buyers can't take the last item at once
             $locked = Listing::whereKey($listing->id)->lockForUpdate()->firstOrFail();
@@ -79,6 +94,7 @@ class OrderController extends Controller
                 ]);
             }
 
+            // The items are reserved until the buyer pays or the time runs out
             $locked->quantity -= $data['quantity'];
             if ($locked->quantity < 1) {
                 $locked->status = 'sold';
@@ -105,13 +121,49 @@ class OrderController extends Controller
                 'address' => $isDelivery ? trim($data['address']) : null,
                 'city' => $isDelivery ? trim($data['city']) : null,
                 'note' => $data['note'] ?? null,
+                'ready_min_days' => $locked->ready_min_days,
+                'ready_max_days' => $locked->ready_max_days,
                 'ready_from' => $readyFrom->toDateString(),
                 'ready_to' => $readyTo->toDateString(),
+                'status' => 'awaiting_payment',
+                'payment_expires_at' => now()->addMinutes(OrderPaymentService::PAYMENT_WINDOW_MINUTES),
             ]);
         });
 
-        return redirect()->route('orders.show', $order)
-            ->with('status', 'Order placed. The seller can now confirm it.');
+        try {
+            return redirect()->away($this->payments->start($order));
+        } catch (Throwable $e) {
+            Log::error('Could not open Paystack checkout', ['order' => $order->id, 'error' => $e->getMessage()]);
+
+            return redirect()->route('orders.show', $order)
+                ->withErrors(['order' => 'We could not open the payment page. Tap "Pay now" to try again.']);
+        }
+    }
+
+    public function pay(Request $request, Order $order)
+    {
+        abort_unless($order->buyer_id === $request->user()->id, 403);
+
+        if ($order->status !== 'awaiting_payment') {
+            return redirect()->route('orders.show', $order)
+                ->withErrors(['order' => 'This order is not waiting for payment.']);
+        }
+
+        if ($order->payment_expires_at && $order->payment_expires_at->isPast()) {
+            $this->payments->expire($order);
+
+            return redirect()->route('orders.show', $order->fresh())
+                ->withErrors(['order' => 'The payment time ran out, so the order was cancelled.']);
+        }
+
+        try {
+            return redirect()->away($this->payments->start($order));
+        } catch (Throwable $e) {
+            Log::error('Could not open Paystack checkout', ['order' => $order->id, 'error' => $e->getMessage()]);
+
+            return redirect()->route('orders.show', $order)
+                ->withErrors(['order' => 'We could not open the payment page. Please try again in a moment.']);
+        }
     }
 
     public function show(Request $request, Order $order)
@@ -120,7 +172,17 @@ class OrderController extends Controller
 
         abort_unless($order->involves($user), 403);
 
-        $order->load(['buyer', 'seller', 'listing.images']);
+        // Sellers never see an order before it is paid
+        if ($order->seller_id === $user->id && ! $order->paid_at) {
+            abort(404);
+        }
+
+        if ($order->status === 'awaiting_payment' && $order->payment_expires_at && $order->payment_expires_at->isPast()) {
+            $this->payments->expire($order);
+            $order->refresh();
+        }
+
+        $order->load(['buyer', 'seller', 'listing.images', 'payments']);
 
         return view('orders.show', [
             'order' => $order,
@@ -135,7 +197,9 @@ class OrderController extends Controller
 
         abort_unless($order->involves($user), 403);
 
-        $error = DB::transaction(function () use ($order, $action, $user) {
+        $needsRefund = false;
+
+        $error = DB::transaction(function () use ($order, $action, $user, &$needsRefund) {
             $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             $isSeller = $order->seller_id === $user->id;
@@ -165,19 +229,22 @@ class OrderController extends Controller
                     break;
 
                 case 'cancel':
-                    $allowed = ($isBuyer && $order->status === 'pending')
+                    $allowed = ($isBuyer && in_array($order->status, ['awaiting_payment', 'pending'], true))
                         || ($isSeller && in_array($order->status, ['pending', 'confirmed'], true));
 
                     if (! $allowed) {
                         return $unavailable;
                     }
 
+                    $needsRefund = $order->paid_at !== null;
+
                     $order->update([
                         'status' => 'cancelled',
                         'cancelled_at' => now(),
                         'cancelled_by' => $isBuyer ? 'buyer' : 'seller',
+                        'payment_expires_at' => null,
                     ]);
-                    $this->restock($order);
+                    $order->releaseStock();
                     break;
             }
 
@@ -188,11 +255,17 @@ class OrderController extends Controller
             return redirect()->route('orders.show', $order)->withErrors(['order' => $error]);
         }
 
+        if ($needsRefund) {
+            $this->payments->refundOrder($order->fresh());
+        }
+
         $messages = [
             'confirm' => 'Order confirmed.',
             'ship' => 'Order marked as shipped.',
             'receive' => 'Thanks! The order is complete.',
-            'cancel' => 'Order cancelled.',
+            'cancel' => $needsRefund
+                ? 'Order cancelled. A refund of the payment has been requested.'
+                : 'Order cancelled.',
         ];
 
         return redirect()->route('orders.show', $order)->with('status', $messages[$action]);
@@ -217,27 +290,5 @@ class OrderController extends Controller
         }
 
         return null;
-    }
-
-    private function restock(Order $order): void
-    {
-        if (! $order->listing_id) {
-            return;
-        }
-
-        $listing = Listing::whereKey($order->listing_id)->lockForUpdate()->first();
-
-        if (! $listing) {
-            return;
-        }
-
-        $wasSoldOut = $listing->quantity < 1;
-        $listing->quantity += $order->quantity;
-
-        if ($wasSoldOut && $listing->status === 'sold') {
-            $listing->status = 'active';
-        }
-
-        $listing->save();
     }
 }

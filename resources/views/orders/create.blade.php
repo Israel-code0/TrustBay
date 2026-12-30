@@ -6,7 +6,7 @@
         <h1 class="text-2xl font-bold mt-2 mb-4">Place order</h1>
 
         <div class="mb-4 p-3 bg-amber-100 text-amber-900 rounded text-sm">
-            Test mode: no payment is taken yet. Online payment is coming soon.
+            Test mode: payments use Paystack test cards, so no real money moves.
         </div>
 
         @if ($errors->any())
@@ -35,7 +35,7 @@
 
         @php [$readyFrom, $readyTo] = $listing->readyWindow(); @endphp
         <div class="mb-4 p-3 rounded text-sm" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;">
-            ⏱ If you order today, your order should be ready
+            ⏱ If you pay today, your order should be ready
             <strong>{{ \App\Support\ReadyWindow::format($readyFrom, $readyTo) }}</strong>.
             <span class="block text-xs mt-1" style="color:#1d4ed8;">
                 The seller prepares it ({{ $listing->ready_label }}). Delivery time, if any, is extra and agreed with the seller.
@@ -96,7 +96,7 @@
             </div>
             <p class="text-xs text-gray-500">Delivery fees, if any, are agreed with the seller.</p>
 
-            <button class="bg-black text-white px-6 py-3 rounded">Place order</button>
+            <button class="bg-black text-white px-6 py-3 rounded">Continue to payment</button>
         </form>
     </div>
 

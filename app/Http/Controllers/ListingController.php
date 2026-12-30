@@ -251,7 +251,7 @@ class ListingController extends Controller
     {
         abort_unless($listing->seller_id === $request->user()->id, 403);
 
-        if ($listing->orders()->whereIn('status', ['pending', 'confirmed', 'shipped'])->exists()) {
+        if ($listing->orders()->whereIn('status', ['awaiting_payment', 'pending', 'confirmed', 'shipped'])->exists()) {
             return back()->with('status', 'This listing has open orders. Complete or cancel them before deleting it.');
         }
 

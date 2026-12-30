@@ -4,14 +4,16 @@
     <h1 class="text-2xl font-bold mb-4">All orders</h1>
 
     @php
-        $tabs = [
+       $tabs = [
             'all' => ['All', $counts->all_count],
-            'pending' => ['Pending', $counts->pending],
+            'awaiting_payment' => ['Awaiting payment', $counts->awaiting_payment],
+            'pending' => ['Paid, awaiting seller', $counts->pending],
             'confirmed' => ['Confirmed', $counts->confirmed],
             'shipped' => ['Shipped', $counts->shipped],
             'completed' => ['Completed', $counts->completed],
             'declined' => ['Declined by seller', $counts->declined],
             'cancelled' => ['Cancelled by buyer', $counts->cancelled],
+            'expired' => ['Expired (unpaid)', $counts->expired],
             'overdue' => ['Overdue', $counts->overdue],
         ];
     @endphp

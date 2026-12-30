@@ -98,7 +98,7 @@ class AdminController extends Controller
     public function orders(Request $request)
     {
         $filters = $request->validate([
-            'status' => ['nullable', 'in:all,pending,confirmed,shipped,completed,declined,cancelled,overdue'],
+            'status' => ['nullable', 'in:all,awaiting_payment,pending,confirmed,shipped,completed,declined,cancelled,expired,overdue'],
             'q' => ['nullable', 'string', 'max:100'],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
@@ -112,6 +112,7 @@ class AdminController extends Controller
                 match ($status) {
                     'declined' => $q->where('status', 'cancelled')->where('cancelled_by', 'seller'),
                     'cancelled' => $q->where('status', 'cancelled')->where('cancelled_by', 'buyer'),
+                    'expired' => $q->where('status', 'cancelled')->where('cancelled_by', 'system'),
                     'overdue' => $q->whereIn('status', ['pending', 'confirmed', 'shipped'])
                         ->whereDate('ready_to', '<', $today),
                     default => $q->where('status', $status),
@@ -128,24 +129,27 @@ class AdminController extends Controller
                         ->orWhere('business_name', 'like', "%{$term}%"))
                     ->orWhereHas('seller', fn ($u) => $u->where('name', 'like', "%{$term}%")
                         ->orWhere('email', 'like', "%{$term}%")
-                        ->orWhere('business_name', 'like', "%{$term}%"));
+                        ->orWhere('business_name', 'like', "%{$term}%"))
+                    ->orWhereHas('payments', fn ($p) => $p->where('reference', 'like', "%{$term}%"));
                 });
             })
             ->when($filters['from'] ?? null, fn ($q, $date) => $q->whereDate('created_at', '>=', $date))
             ->when($filters['to'] ?? null, fn ($q, $date) => $q->whereDate('created_at', '<=', $date));
 
-        $value = (clone $query)->where('status', '!=', 'cancelled')->sum('total');
+        $value = (clone $query)->whereNotIn('status', ['cancelled', 'awaiting_payment'])->sum('total');
 
         $orders = $query->latest()->paginate(20)->withQueryString();
 
         $counts = Order::selectRaw("
             count(*) as all_count,
+            coalesce(sum(status = 'awaiting_payment'), 0) as awaiting_payment,
             coalesce(sum(status = 'pending'), 0) as pending,
             coalesce(sum(status = 'confirmed'), 0) as confirmed,
             coalesce(sum(status = 'shipped'), 0) as shipped,
             coalesce(sum(status = 'completed'), 0) as completed,
             coalesce(sum(status = 'cancelled' and cancelled_by = 'seller'), 0) as declined,
             coalesce(sum(status = 'cancelled' and cancelled_by = 'buyer'), 0) as cancelled,
+            coalesce(sum(status = 'cancelled' and cancelled_by = 'system'), 0) as expired,
             coalesce(sum(status in ('pending', 'confirmed', 'shipped') and ready_to < ?), 0) as overdue
         ", [$today])->first();
 
@@ -159,7 +163,7 @@ class AdminController extends Controller
 
 public function showOrder(Request $request, Order $order)
 {
-    $order->load(['buyer', 'seller', 'listing.images']);
+    $order->load(['buyer', 'seller', 'listing.images', 'payments']);
 
     // Orders contain phone numbers and addresses, so keep a record of who looked
     Log::info('Admin viewed order', [

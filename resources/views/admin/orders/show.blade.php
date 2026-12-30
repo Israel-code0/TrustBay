@@ -82,6 +82,30 @@
         </div>
 
         <div class="bg-white border rounded-lg p-4 mt-4">
+            <h2 class="font-semibold mb-2">Payments</h2>
+            @forelse ($order->payments as $payment)
+                <div class="text-sm border-b last:border-0 py-2">
+                    <p>
+                        <strong>{{ $payment->amount_formatted }}</strong> · {{ ucfirst($payment->status) }}
+                        @if ($payment->channel) · {{ $payment->channel }} @endif
+                    </p>
+                    <p class="text-xs text-gray-500">Ref: {{ $payment->reference }} · {{ $payment->created_at->format('j M Y, g:i A') }}</p>
+                    @if ($payment->gateway_response)
+                        <p class="text-xs text-gray-500">{{ $payment->gateway_response }}</p>
+                    @endif
+                    @if ($payment->refund_status)
+                        <p class="text-xs font-medium {{ $payment->refund_status === 'failed' ? 'text-red-700' : 'text-amber-700' }}">
+                            Refund {{ $payment->refund_status === 'failed' ? 'FAILED: handle this in the Paystack dashboard' : 'requested' }}
+                            @if ($payment->refund_note) ({{ $payment->refund_note }}) @endif
+                        </p>
+                    @endif
+                </div>
+            @empty
+                <p class="text-sm text-gray-500">No payment records. This order was placed before online payments.</p>
+            @endforelse
+        </div>
+
+        <div class="bg-white border rounded-lg p-4 mt-4">
             <h2 class="font-semibold mb-2">Timeline</h2>
             <ul class="space-y-2 text-sm">
                 @foreach ($steps as [$label, $date])

@@ -7,6 +7,8 @@ use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\ListingController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PaystackWebhookController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +16,11 @@ use Illuminate\Support\Facades\Route;
 // Public pages
 Route::get('/', [ListingController::class, 'index'])->name('home');
 Route::get('/listings', [ListingController::class, 'index'])->name('listings.index');
+
+// Called by Paystack's servers (signed, no login)
+Route::post('/webhooks/paystack', [PaystackWebhookController::class, 'handle'])
+    ->middleware('throttle:120,1')
+    ->name('webhooks.paystack');
 
 // Logged in, email not required yet (settings and verification)
 Route::middleware('auth')->group(function () {
@@ -41,9 +48,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:10,1')
         ->name('orders.store');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])
+        ->middleware('throttle:10,1')
+        ->name('orders.pay');
     Route::post('/orders/{order}/{action}', [OrderController::class, 'transition'])
         ->where('action', 'confirm|ship|receive|cancel')
         ->name('orders.transition');
+
+    Route::get('/payments/callback', [PaymentController::class, 'callback'])->name('payments.callback');
 
     Route::get('/saved', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/listings/{listing}/favorite', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
