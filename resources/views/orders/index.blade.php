@@ -3,7 +3,12 @@
 
     <div class="flex gap-2 mb-4 text-sm">
         <a href="{{ route('orders.index', ['tab' => 'buying']) }}"
-           class="px-3 py-1 rounded border {{ $tab === 'buying' ? 'bg-black text-white' : 'bg-white' }}">My purchases</a>
+           class="px-3 py-1 rounded border {{ $tab === 'buying' ? 'bg-black text-white' : 'bg-white' }}">
+            My purchases
+            @if ($refundChoices > 0)
+                <span class="ml-1 bg-red-600 text-white text-xs rounded-full px-2 py-0.5">{{ $refundChoices }}</span>
+            @endif
+        </a>
         <a href="{{ route('orders.index', ['tab' => 'selling']) }}"
            class="px-3 py-1 rounded border {{ $tab === 'selling' ? 'bg-black text-white' : 'bg-white' }}">
             My sales
@@ -35,6 +40,9 @@
                     {{ $tab === 'buying' ? 'Seller: ' . $order->seller->display_name : 'Buyer: ' . $order->buyer->display_name }}
                     · {{ $order->created_at->format('j M Y, g:i A') }}
                 </p>
+                @if ($tab === 'buying' && $order->needs_refund_choice)
+                    <p class="text-xs font-medium mt-1" style="color:#b45309;">Choose how to get your refund</p>
+                @endif
             </div>
         </a>
     @empty

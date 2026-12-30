@@ -121,4 +121,26 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->sales()->where('status', 'pending')->count();
     }
+
+    public function walletEntries()
+    {
+        return $this->hasMany(WalletEntry::class);
+    }
+
+    public function walletBalanceKobo(): int
+    {
+        return (int) $this->walletEntries()->where('currency', 'NGN')->sum('amount');
+    }
+
+    // Cancelled, paid-by-card orders where this buyer still has to choose a refund
+    public function refundChoicesCount(): int
+    {
+        return $this->purchases()
+            ->where('status', 'cancelled')
+            ->whereNotNull('paid_at')
+            ->where('payment_method', 'paystack')
+            ->whereNull('refund_method')
+            ->whereHas('payments', fn ($q) => $q->where('status', 'success'))
+            ->count();
+    }
 }

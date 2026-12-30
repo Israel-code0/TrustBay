@@ -6,6 +6,7 @@ use App\Models\Listing;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\OrderPaymentService;
+use App\Services\WalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -14,8 +15,10 @@ use Throwable;
 
 class OrderController extends Controller
 {
-    public function __construct(private OrderPaymentService $payments)
-    {
+    public function __construct(
+        private OrderPaymentService $payments,
+        private WalletService $wallet,
+    ) {
     }
 
     public function index(Request $request)
@@ -23,7 +26,7 @@ class OrderController extends Controller
         $user = $request->user();
         $tab = $request->query('tab') === 'selling' ? 'selling' : 'buying';
 
-        $orders = Order::with(['buyer', 'seller', 'listing.images'])
+        $orders = Order::with(['buyer', 'seller', 'listing.images', 'payments'])
             ->where($tab === 'buying' ? 'buyer_id' : 'seller_id', $user->id)
             // Sellers only see orders that have been paid
             ->when($tab === 'selling', fn ($q) => $q->whereNotNull('paid_at'))
@@ -35,6 +38,7 @@ class OrderController extends Controller
             'orders' => $orders,
             'tab' => $tab,
             'pendingSales' => $user->pendingSalesCount(),
+            'refundChoices' => $user->refundChoicesCount(),
         ]);
     }
 
@@ -58,6 +62,7 @@ class OrderController extends Controller
         return view('orders.create', [
             'listing' => $listing,
             'quantity' => $quantity,
+            'walletBalance' => $this->wallet->balance($user) / 100,
         ]);
     }
 
@@ -69,6 +74,7 @@ class OrderController extends Controller
 
         $data = $request->validate([
             'quantity' => ['required', 'integer', 'min:1', 'max:1000'],
+            'payment_method' => ['nullable', 'in:paystack,wallet'],
             'delivery_method' => ['required', 'in:pickup,delivery'],
             'recipient_name' => ['required', 'string', 'max:100'],
             'phone' => ['required', 'string', 'regex:/^[0-9+\-\s()]{7,20}$/'],
@@ -77,10 +83,12 @@ class OrderController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
+        $useWallet = ($data['payment_method'] ?? 'paystack') === 'wallet';
+
         // Free up stock held by buyers who never paid
         $this->payments->expireDueForListing($listing);
 
-        $order = DB::transaction(function () use ($listing, $user, $data) {
+        $order = DB::transaction(function () use ($listing, $user, $data, $useWallet) {
             // Lock the listing so two buyers can't take the last item at once
             $locked = Listing::whereKey($listing->id)->lockForUpdate()->firstOrFail();
 
@@ -103,17 +111,18 @@ class OrderController extends Controller
 
             // Work in whole kobo to avoid rounding errors
             $unitKobo = (int) round(((float) $locked->price) * 100);
+            $totalKobo = $unitKobo * $data['quantity'];
             $isDelivery = $data['delivery_method'] === 'delivery';
             [$readyFrom, $readyTo] = $locked->readyWindow();
 
-            return Order::create([
+            $order = Order::create([
                 'listing_id' => $locked->id,
                 'buyer_id' => $user->id,
                 'seller_id' => $locked->seller_id,
                 'listing_title' => $locked->title,
                 'quantity' => $data['quantity'],
                 'unit_price' => $unitKobo / 100,
-                'total' => ($unitKobo * $data['quantity']) / 100,
+                'total' => $totalKobo / 100,
                 'currency' => $locked->currency,
                 'delivery_method' => $data['delivery_method'],
                 'recipient_name' => trim($data['recipient_name']),
@@ -125,10 +134,30 @@ class OrderController extends Controller
                 'ready_max_days' => $locked->ready_max_days,
                 'ready_from' => $readyFrom->toDateString(),
                 'ready_to' => $readyTo->toDateString(),
-                'status' => 'awaiting_payment',
-                'payment_expires_at' => now()->addMinutes(OrderPaymentService::PAYMENT_WINDOW_MINUTES),
+                'payment_method' => $useWallet ? 'wallet' : 'paystack',
+                'status' => $useWallet ? 'pending' : 'awaiting_payment',
+                'paid_at' => $useWallet ? now() : null,
+                'payment_expires_at' => $useWallet ? null : now()->addMinutes(OrderPaymentService::PAYMENT_WINDOW_MINUTES),
             ]);
+
+            if ($useWallet) {
+                // If the balance is too low this throws, and the whole order is undone
+                $this->wallet->debit(
+                    $user,
+                    $totalKobo,
+                    'purchase:order:' . $order->id,
+                    'Payment for ' . $order->order_number,
+                    $order
+                );
+            }
+
+            return $order;
         });
+
+        if ($useWallet) {
+            return redirect()->route('orders.show', $order)
+                ->with('status', 'Paid from your wallet. The seller can now confirm your order.');
+        }
 
         try {
             return redirect()->away($this->payments->start($order));
@@ -197,9 +226,10 @@ class OrderController extends Controller
 
         abort_unless($order->involves($user), 403);
 
-        $needsRefund = false;
+        $outcome = null;       // wallet, card, choice or null
+        $cardPayment = null;   // set when a card refund must be sent after the transaction
 
-        $error = DB::transaction(function () use ($order, $action, $user, &$needsRefund) {
+        $error = DB::transaction(function () use ($request, $order, $action, $user, &$outcome, &$cardPayment) {
             $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             $isSeller = $order->seller_id === $user->id;
@@ -236,7 +266,13 @@ class OrderController extends Controller
                         return $unavailable;
                     }
 
-                    $needsRefund = $order->paid_at !== null;
+                    $paidKobo = $order->paid_kobo; // zero for unpaid and older orders
+                    $choice = $request->input('refund_method');
+
+                    if ($paidKobo > 0 && $isBuyer && $order->payment_method === 'paystack'
+                        && ! in_array($choice, ['wallet', 'card'], true)) {
+                        return 'Choose how you want to be refunded.';
+                    }
 
                     $order->update([
                         'status' => 'cancelled',
@@ -245,6 +281,23 @@ class OrderController extends Controller
                         'payment_expires_at' => null,
                     ]);
                     $order->releaseStock();
+
+                    if ($paidKobo > 0) {
+                        if ($order->payment_method === 'wallet') {
+                            // Paid from the wallet, so it always goes back to the wallet
+                            $this->payments->claimWalletRefund($order);
+                            $outcome = 'wallet';
+                        } elseif ($isBuyer && $choice === 'wallet') {
+                            $this->payments->claimWalletRefund($order);
+                            $outcome = 'wallet';
+                        } elseif ($isBuyer) {
+                            $cardPayment = $this->payments->claimCardRefund($order);
+                            $outcome = 'card';
+                        } else {
+                            // The seller cancelled, so the buyer chooses later
+                            $outcome = 'choice';
+                        }
+                    }
                     break;
             }
 
@@ -255,20 +308,67 @@ class OrderController extends Controller
             return redirect()->route('orders.show', $order)->withErrors(['order' => $error]);
         }
 
-        if ($needsRefund) {
-            $this->payments->refundOrder($order->fresh());
+        if ($cardPayment) {
+            $this->payments->refund($cardPayment, 'Order cancelled');
         }
+
+        $fresh = $order->fresh();
 
         $messages = [
             'confirm' => 'Order confirmed.',
             'ship' => 'Order marked as shipped.',
             'receive' => 'Thanks! The order is complete.',
-            'cancel' => $needsRefund
-                ? 'Order cancelled. A refund of the payment has been requested.'
-                : 'Order cancelled.',
+            'cancel' => match ($outcome) {
+                'wallet' => 'Order cancelled. ' . $fresh->paid_formatted . ' was added to the buyer\'s wallet.',
+                'card' => 'Order cancelled. A refund to the original payment method has been requested.',
+                'choice' => 'Order cancelled. The buyer can now choose how to be refunded.',
+                default => 'Order cancelled.',
+            },
         ];
 
         return redirect()->route('orders.show', $order)->with('status', $messages[$action]);
+    }
+
+    // The buyer chooses how to get their money back after the seller cancelled
+    public function chooseRefund(Request $request, Order $order)
+    {
+        abort_unless($order->buyer_id === $request->user()->id, 403);
+
+        $data = $request->validate([
+            'refund_method' => ['required', 'in:wallet,card'],
+        ]);
+
+        $cardPayment = null;
+
+        $error = DB::transaction(function () use ($order, $data, &$cardPayment) {
+            $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if (! $order->needs_refund_choice) {
+                return 'There is no refund waiting for you on this order.';
+            }
+
+            if ($data['refund_method'] === 'wallet') {
+                $this->payments->claimWalletRefund($order);
+            } else {
+                $cardPayment = $this->payments->claimCardRefund($order);
+            }
+
+            return null;
+        });
+
+        if ($error) {
+            return redirect()->route('orders.show', $order)->withErrors(['order' => $error]);
+        }
+
+        if ($cardPayment) {
+            $this->payments->refund($cardPayment, 'Order cancelled');
+
+            return redirect()->route('orders.show', $order)
+                ->with('status', 'A refund to your original payment method has been requested.');
+        }
+
+        return redirect()->route('orders.show', $order)
+            ->with('status', $order->fresh()->paid_formatted . ' was added to your wallet.');
     }
 
     private function unavailableReason(Listing $listing, User $user): ?string

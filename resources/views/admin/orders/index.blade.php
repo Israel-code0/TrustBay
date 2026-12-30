@@ -61,6 +61,7 @@
                         <th class="p-3">Seller</th>
                         <th class="p-3">Total</th>
                         <th class="p-3">Status</th>
+                        <th class="p-3">Refund</th>
                         <th class="p-3">Ready by</th>
                         <th class="p-3"></th>
                     </tr>
@@ -76,6 +77,13 @@
                             <td class="p-3 whitespace-nowrap">{{ $order->total_formatted }}</td>
                             <td class="p-3 whitespace-nowrap">
                                 <span class="text-xs px-2 py-0.5 rounded" style="{{ $order->status_style }}">{{ $order->admin_status_label }}</span>
+                            </td>
+                            <td class="p-3 whitespace-nowrap">
+                                @if ($order->refund_state)
+                                    <span class="text-xs px-2 py-0.5 rounded" style="{{ $order->refund_state['style'] }}">{{ $order->refund_state['label'] }}</span>
+                                @else
+                                    <span class="text-gray-400">-</span>
+                                @endif
                             </td>
                             <td class="p-3 whitespace-nowrap {{ $order->is_overdue ? 'text-red-700 font-medium' : '' }}">
                                 {{ $order->ready_to ? $order->ready_to->format('j M') : '-' }}

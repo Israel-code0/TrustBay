@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Listing;
 use App\Models\Order;
 use App\Models\Payment;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -14,8 +15,13 @@ class OrderPaymentService
 {
     public const PAYMENT_WINDOW_MINUTES = 30;
 
-    public function __construct(private PaystackService $paystack)
-    {
+    // Refund states where nothing more should be requested
+    private const REFUND_SETTLED_OR_RUNNING = ['pending', 'processing', 'processed', 'needs_attention', 'converted'];
+
+    public function __construct(
+        private PaystackService $paystack,
+        private WalletService $wallet,
+    ) {
     }
 
     public function amountKobo(Order $order): int
@@ -152,29 +158,110 @@ class OrderPaymentService
         }
     }
 
+    /** Asks Paystack to return a payment to the buyer's card or bank. */
     public function refund(Payment $payment, ?string $note = null): void
     {
-        if ($payment->status !== 'success' || $payment->refund_status === 'pending') {
+        if ($payment->status !== 'success' || in_array($payment->refund_status, self::REFUND_SETTLED_OR_RUNNING, true)) {
             return;
         }
 
-        try {
-            $this->paystack->refund($payment->reference);
+        // Our own reference: asking twice can never create two refunds
+        $refundReference = 'RF-' . $payment->reference;
 
-            $payment->update([
-                'refund_status' => 'pending',
-                'refund_requested_at' => now(),
-                'refund_note' => $note,
-            ]);
+        $payment->update([
+            'refund_reference' => $refundReference,
+            'refund_requested_at' => now(),
+            'refund_note' => $note,
+        ]);
+
+        try {
+            $data = $this->paystack->refund($payment->reference, $refundReference, $note);
+
+            $this->applyRefundData($payment, $data);
         } catch (Throwable $e) {
             Log::error('Refund request failed', ['reference' => $payment->reference, 'error' => $e->getMessage()]);
 
+            // The request may have gone through even though we never heard back
+            try {
+                $existing = $this->paystack->fetchRefund($refundReference);
+            } catch (Throwable) {
+                $existing = null;
+            }
+
+            if ($existing) {
+                $this->applyRefundData($payment, $existing);
+
+                return;
+            }
+
             $payment->update([
                 'refund_status' => 'failed',
-                'refund_requested_at' => now(),
+                'refund_updated_at' => now(),
                 'refund_note' => Str::limit($e->getMessage(), 250),
             ]);
         }
+    }
+
+    /** Copies Paystack's view of a refund into our records. */
+    private function applyRefundData(Payment $payment, array $data): void
+    {
+        $map = [
+            'pending' => 'pending',
+            'processing' => 'processing',
+            'processed' => 'processed',
+            'failed' => 'failed',
+            'needs-attention' => 'needs_attention',
+        ];
+
+        $status = $map[$data['status'] ?? 'pending'] ?? 'pending';
+
+        $updates = [
+            'refund_status' => $status,
+            'refund_updated_at' => now(),
+        ];
+
+        if (isset($data['id'])) {
+            $updates['refund_paystack_id'] = (string) $data['id'];
+        }
+
+        if (! empty($data['expected_at'])) {
+            try {
+                $updates['refund_expected_at'] = Carbon::parse($data['expected_at']);
+            } catch (Throwable) {
+                // An unreadable date is not worth failing over
+            }
+        }
+
+        if ($status === 'failed' && ! empty($data['reason'])) {
+            $updates['refund_note'] = Str::limit((string) $data['reason'], 250);
+        }
+
+        $payment->update($updates);
+    }
+
+    /**
+     * Ask Paystack where a refund stands now.
+     * Returns the refund status, or null when this refund has no tracking reference.
+     */
+    public function syncRefund(Payment $payment): ?string
+    {
+        if (! $payment->refund_reference || $payment->refund_status === 'converted') {
+            return $payment->refund_status;
+        }
+
+        try {
+            $data = $this->paystack->fetchRefund($payment->refund_reference);
+        } catch (Throwable $e) {
+            Log::warning('Could not sync refund', ['reference' => $payment->reference, 'error' => $e->getMessage()]);
+
+            return $payment->refund_status;
+        }
+
+        if ($data) {
+            $this->applyRefundData($payment, $data);
+        }
+
+        return $payment->fresh()->refund_status;
     }
 
     public function refundOrder(Order $order): void
@@ -182,6 +269,86 @@ class OrderPaymentService
         foreach ($order->payments()->where('status', 'success')->get() as $payment) {
             $this->refund($payment, 'Order cancelled');
         }
+    }
+
+    /**
+     * Refund an order to the buyer's wallet.
+     * Call inside a transaction, with the order already locked.
+     */
+    public function claimWalletRefund(Order $locked): void
+    {
+        $kobo = $locked->paid_kobo;
+
+        if ($kobo < 1 || $locked->refund_method !== null) {
+            return;
+        }
+
+        $this->wallet->credit(
+            $locked->buyer,
+            $kobo,
+            'refund_credit',
+            'refund:order:' . $locked->id,
+            'Refund for ' . $locked->order_number,
+            $locked
+        );
+
+        $locked->update(['refund_method' => 'wallet', 'refunded_at' => now()]);
+    }
+
+    /**
+     * Reserve the card refund choice. Returns the payment to refund once the transaction is done.
+     * Call inside a transaction, with the order already locked.
+     */
+    public function claimCardRefund(Order $locked): ?Payment
+    {
+        if ($locked->refund_method !== null) {
+            return null;
+        }
+
+        $payment = $locked->payments->where('status', 'success')->sortBy('paid_at')->first();
+
+        if (! $payment) {
+            return null;
+        }
+
+        $locked->update(['refund_method' => 'card', 'refunded_at' => now()]);
+
+        return $payment;
+    }
+
+    /**
+     * Admin fallback: the card refund failed, so credit the buyer's wallet instead.
+     * Only possible for a refund that Paystack reports as failed.
+     */
+    public function convertFailedRefundToWallet(Payment $payment): bool
+    {
+        return DB::transaction(function () use ($payment) {
+            $payment = Payment::whereKey($payment->id)->lockForUpdate()->first();
+            $order = Order::whereKey($payment->order_id)->lockForUpdate()->first();
+
+            if ($payment->status !== 'success' || $payment->refund_status !== 'failed' || $order->refund_method === 'wallet') {
+                return false;
+            }
+
+            $this->wallet->credit(
+                $order->buyer,
+                $payment->amount,
+                'refund_credit',
+                'refund:order:' . $order->id,
+                'Refund for ' . $order->order_number,
+                $order
+            );
+
+            $order->update(['refund_method' => 'wallet', 'refunded_at' => now()]);
+
+            $payment->update([
+                'refund_status' => 'converted',
+                'refund_updated_at' => now(),
+                'refund_note' => Str::limit(trim(($payment->refund_note ?? '') . ' | Converted to wallet credit'), 250),
+            ]);
+
+            return true;
+        });
     }
 
     /** Cancels an unpaid order whose time ran out, unless Paystack says it was actually paid. */

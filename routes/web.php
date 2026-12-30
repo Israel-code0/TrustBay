@@ -11,6 +11,7 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PaystackWebhookController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
 
 // Public pages
@@ -51,11 +52,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])
         ->middleware('throttle:10,1')
         ->name('orders.pay');
+    Route::post('/orders/{order}/refund', [OrderController::class, 'chooseRefund'])
+        ->middleware('throttle:10,1')
+        ->name('orders.refund');
     Route::post('/orders/{order}/{action}', [OrderController::class, 'transition'])
         ->where('action', 'confirm|ship|receive|cancel')
         ->name('orders.transition');
 
     Route::get('/payments/callback', [PaymentController::class, 'callback'])->name('payments.callback');
+    Route::get('/wallet', [WalletController::class, 'index'])->name('wallet.index');
 
     Route::get('/saved', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/listings/{listing}/favorite', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
@@ -90,6 +95,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     Route::get('/orders', [AdminController::class, 'orders'])->name('orders');
     Route::get('/orders/{order}', [AdminController::class, 'showOrder'])->name('orders.show');
+    Route::post('/payments/{payment}/wallet-refund', [AdminController::class, 'refundToWallet'])->name('payments.wallet-refund');
 
     Route::post('/listings/{listing}/remove', [AdminController::class, 'removeListing'])->name('listings.remove');
     Route::post('/listings/{listing}/restore', [AdminController::class, 'restoreListing'])->name('listings.restore');
@@ -97,6 +103,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/users', [AdminController::class, 'users'])->name('users');
     Route::post('/users/{user}/suspend', [AdminController::class, 'suspendUser'])->name('users.suspend');
     Route::post('/users/{user}/unsuspend', [AdminController::class, 'unsuspendUser'])->name('users.unsuspend');
+
+    Route::get('/refunds', [AdminController::class, 'refunds'])->name('refunds');
+    Route::post('/payments/{payment}/sync-refund', [AdminController::class, 'syncRefund'])->name('payments.sync-refund');
+    Route::post('/payments/{payment}/retry-refund', [AdminController::class, 'retryRefund'])->name('payments.retry-refund');
 });
 
 // Must stay below /listings/create

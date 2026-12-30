@@ -34,7 +34,8 @@ class Order extends Model
         'listing_id', 'buyer_id', 'seller_id', 'listing_title', 'quantity',
         'unit_price', 'total', 'currency', 'delivery_method', 'recipient_name',
         'phone', 'address', 'city', 'note', 'ready_from', 'ready_to',
-        'ready_min_days', 'ready_max_days', 'status', 'cancelled_by',
+        'ready_min_days', 'ready_max_days', 'status', 'payment_method',
+        'refund_method', 'refunded_at', 'cancelled_by',
         'paid_at', 'payment_expires_at',
         'confirmed_at', 'shipped_at', 'completed_at', 'cancelled_at',
     ];
@@ -50,6 +51,7 @@ class Order extends Model
         'shipped_at' => 'datetime',
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'refunded_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -165,5 +167,53 @@ class Order extends Model
     public function getUnitPriceFormattedAttribute(): string
     {
         return $this->formatMoney($this->unit_price);
+    }
+
+    // What the buyer actually paid, in kobo. Zero for unpaid orders and orders from before payments existed.
+    public function getPaidKoboAttribute(): int
+    {
+        if ($this->payment_method === 'wallet') {
+            return $this->paid_at ? (int) round(((float) $this->total) * 100) : 0;
+        }
+
+        $payment = $this->payments->where('status', 'success')->sortBy('paid_at')->first();
+
+        return $payment ? (int) $payment->amount : 0;
+    }
+
+    public function getPaidFormattedAttribute(): string
+    {
+        return $this->formatMoney($this->paid_kobo / 100);
+    }
+
+    // Cancelled after a card payment, and the buyer has not yet chosen a refund
+    public function getNeedsRefundChoiceAttribute(): bool
+    {
+        return $this->status === 'cancelled'
+            && $this->paid_at
+            && $this->payment_method === 'paystack'
+            && $this->refund_method === null
+            && $this->paid_kobo > 0;
+    }
+
+    // A single "what happened to the refund" summary, for admin screens
+    public function getRefundStateAttribute(): ?array
+    {
+        if ($this->refund_method === 'wallet') {
+            return ['label' => 'Refunded to wallet', 'style' => 'background:#dcfce7;color:#166534;', 'kind' => 'success'];
+        }
+
+        $payment = $this->payments->first(fn ($p) => $p->refund_status);
+        $badge = $payment?->refund_badge;
+
+        if ($badge) {
+            return $badge;
+        }
+
+        if ($this->needs_refund_choice) {
+            return ['label' => 'Waiting for buyer to choose', 'style' => 'background:#e5e7eb;color:#374151;', 'kind' => 'waiting'];
+        }
+
+        return null;
     }
 }

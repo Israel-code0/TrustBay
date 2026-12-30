@@ -1,5 +1,8 @@
 <x-public-layout title="Place order">
-    @php $symbol = $listing->currency === 'NGN' ? '₦' : $listing->currency . ' '; @endphp
+    @php
+        $symbol = $listing->currency === 'NGN' ? '₦' : $listing->currency . ' ';
+        [$readyFrom, $readyTo] = $listing->readyWindow();
+    @endphp
 
     <div class="max-w-2xl mx-auto">
         <a href="{{ route('listings.show', $listing) }}" class="text-sm underline">← Back to item</a>
@@ -33,7 +36,6 @@
             </div>
         </div>
 
-        @php [$readyFrom, $readyTo] = $listing->readyWindow(); @endphp
         <div class="mb-4 p-3 rounded text-sm" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;">
             ⏱ If you pay today, your order should be ready
             <strong>{{ \App\Support\ReadyWindow::format($readyFrom, $readyTo) }}</strong>.
@@ -43,7 +45,8 @@
         </div>
 
         <form id="order-form" method="POST" action="{{ route('orders.store', $listing) }}"
-              data-unit="{{ $listing->price }}" class="bg-white border rounded-lg p-6 space-y-4">
+              data-unit="{{ $listing->price }}" data-wallet="{{ $walletBalance }}"
+              class="bg-white border rounded-lg p-6 space-y-4">
             @csrf
 
             <div>
@@ -90,13 +93,30 @@
                 <textarea name="note" rows="3" maxlength="500" class="w-full rounded border-gray-300">{{ old('note') }}</textarea>
             </div>
 
+            <div>
+                <p class="text-sm font-medium mb-1">How do you want to pay?</p>
+                <label class="flex items-center gap-2 py-1">
+                    <input type="radio" name="payment_method" value="paystack" @checked(old('payment_method', 'paystack') === 'paystack')>
+                    <span>Card or bank transfer (Paystack)</span>
+                </label>
+                @if ($walletBalance > 0)
+                    <label class="flex items-center gap-2 py-1">
+                        <input type="radio" name="payment_method" value="wallet" @checked(old('payment_method') === 'wallet')>
+                        <span>Wallet balance (<strong>{{ $symbol }}{{ number_format($walletBalance, 2) }}</strong> available)</span>
+                    </label>
+                    <p id="wallet-hint" class="text-xs text-gray-500" style="display:none;">
+                        Your wallet doesn't cover this order. Wallet credit can only pay for a whole order.
+                    </p>
+                @endif
+            </div>
+
             <div class="flex items-center justify-between border-t pt-4">
                 <span class="text-gray-600">Total</span>
                 <span id="order-total" class="text-2xl font-semibold"></span>
             </div>
             <p class="text-xs text-gray-500">Delivery fees, if any, are agreed with the seller.</p>
 
-            <button class="bg-black text-white px-6 py-3 rounded">Continue to payment</button>
+            <button id="submit-btn" class="bg-black text-white px-6 py-3 rounded">Continue to payment</button>
         </form>
     </div>
 
@@ -106,20 +126,38 @@
             const qty = form.querySelector('[name=quantity]');
             const totalEl = document.getElementById('order-total');
             const deliveryBox = document.getElementById('delivery-fields');
+            const submitBtn = document.getElementById('submit-btn');
+            const hint = document.getElementById('wallet-hint');
+            const walletRadio = form.querySelector('[name=payment_method][value=wallet]');
+            const paystackRadio = form.querySelector('[name=payment_method][value=paystack]');
             const unit = parseFloat(form.dataset.unit);
+            const wallet = parseFloat(form.dataset.wallet) || 0;
             const symbol = @json($symbol);
 
             function update() {
                 const q = Math.max(1, parseInt(qty.value, 10) || 1);
-                totalEl.textContent = symbol + (unit * q).toLocaleString('en-NG', {
+                const total = unit * q;
+
+                totalEl.textContent = symbol + total.toLocaleString('en-NG', {
                     minimumFractionDigits: 2, maximumFractionDigits: 2
                 });
+
                 const method = form.querySelector('[name=delivery_method]:checked').value;
                 deliveryBox.style.display = method === 'delivery' ? 'block' : 'none';
+
+                if (walletRadio) {
+                    const enough = wallet + 0.001 >= total;
+                    walletRadio.disabled = !enough;
+                    hint.style.display = enough ? 'none' : 'block';
+                    if (!enough && walletRadio.checked) paystackRadio.checked = true;
+                }
+
+                const usingWallet = walletRadio && walletRadio.checked;
+                submitBtn.textContent = usingWallet ? 'Pay with wallet' : 'Continue to payment';
             }
 
             qty.addEventListener('input', update);
-            form.querySelectorAll('[name=delivery_method]').forEach(r => r.addEventListener('change', update));
+            form.querySelectorAll('input[type=radio]').forEach(r => r.addEventListener('change', update));
             update();
         })();
     </script>

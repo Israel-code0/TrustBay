@@ -15,14 +15,21 @@
             @auth
                 @php
                     $unread = auth()->user()->unreadMessagesCount();
-                    $pendingSales = auth()->user()->pendingSalesCount();
+                    $ordersBadge = auth()->user()->pendingSalesCount() + auth()->user()->refundChoicesCount();
+                    $walletKobo = auth()->user()->walletBalanceKobo();
                 @endphp
                 <a href="{{ route('listings.create') }}" class="bg-black text-white px-3 py-2 rounded">Sell</a>
                 <a href="{{ route('orders.index') }}">
                     Orders
-                    @if ($pendingSales > 0)
-                        <span class="ml-1 bg-red-600 text-white text-xs rounded-full px-2 py-0.5">{{ $pendingSales }}</span>
+                    @if ($ordersBadge > 0)
+                        <span class="ml-1 bg-red-600 text-white text-xs rounded-full px-2 py-0.5">{{ $ordersBadge }}</span>
                     @endif
+                </a>
+                <a href="{{ route('wallet.index') }}">
+                    Wallet
+                    <!-- @if ($walletKobo > 0)
+                        <span class="text-green-700">₦{{ number_format($walletKobo / 100, 2) }}</span>
+                    @endif -->
                 </a>
                 <a href="{{ route('conversations.index') }}">
                     ✉ Messages

@@ -6,6 +6,8 @@ use App\Models\Listing;
 use App\Models\Report;
 use App\Models\User;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Services\OrderPaymentService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -107,7 +109,7 @@ class AdminController extends Controller
         $status = $filters['status'] ?? 'all';
         $today = now()->toDateString();
 
-        $query = Order::with(['buyer', 'seller'])
+        $query = Order::with(['buyer', 'seller', 'payments'])
             ->when($status !== 'all', function ($q) use ($status, $today) {
                 match ($status) {
                     'declined' => $q->where('status', 'cancelled')->where('cancelled_by', 'seller'),
@@ -205,5 +207,95 @@ public function showOrder(Request $request, Order $order)
         });
 
         return back()->with('status', $user->display_name . ' was unsuspended. Their listings are hidden until they re-activate them.');
+    }
+
+    public function refundToWallet(Request $request, Payment $payment, OrderPaymentService $payments)
+    {
+        $done = $payments->convertFailedRefundToWallet($payment);
+
+        Log::info('Admin credited wallet after failed card refund', [
+            'admin_id' => $request->user()->id,
+            'payment_id' => $payment->id,
+            'done' => $done,
+        ]);
+
+        return back()->with('status', $done
+            ? "The buyer's wallet was credited."
+            : 'Nothing to convert. The refund is not in a failed state, or it was already handled.');
+    }
+
+    public function refunds(Request $request)
+    {
+        $filters = ['all', 'progress', 'success', 'failed', 'attention', 'waiting', 'wallet'];
+        $status = in_array($request->query('status'), $filters, true) ? $request->query('status') : 'all';
+
+        $orders = $this->applyRefundFilter(Order::with(['buyer', 'seller', 'payments']), $status)
+            ->latest('updated_at')
+            ->paginate(20)
+            ->withQueryString();
+
+        $counts = collect($filters)->mapWithKeys(
+            fn ($filter) => [$filter => $this->applyRefundFilter(Order::query(), $filter)->count()]
+        );
+
+        return view('admin.refunds', [
+            'orders' => $orders,
+            'status' => $status,
+            'counts' => $counts,
+        ]);
+    }
+
+    private function applyRefundFilter($query, string $filter)
+    {
+        return match ($filter) {
+            'progress' => $query->whereHas('payments', fn ($p) => $p->whereIn('refund_status', ['pending', 'processing'])),
+            'success' => $query->where(fn ($q) => $q->where('refund_method', 'wallet')
+                ->orWhereHas('payments', fn ($p) => $p->where('refund_status', 'processed'))),
+            'failed' => $query->whereHas('payments', fn ($p) => $p->where('refund_status', 'failed')),
+            'attention' => $query->whereHas('payments', fn ($p) => $p->where('refund_status', 'needs_attention')),
+            'wallet' => $query->where('refund_method', 'wallet'),
+            'waiting' => $query->where('status', 'cancelled')
+                ->whereNotNull('paid_at')
+                ->where('payment_method', 'paystack')
+                ->whereNull('refund_method')
+                ->whereHas('payments', fn ($p) => $p->where('status', 'success')),
+            default => $query->where(function ($q) {
+                $q->whereNotNull('refund_method')
+                ->orWhereHas('payments', fn ($p) => $p->whereNotNull('refund_status'))
+                ->orWhere(function ($w) {
+                    $w->where('status', 'cancelled')
+                        ->whereNotNull('paid_at')
+                        ->where('payment_method', 'paystack')
+                        ->whereNull('refund_method')
+                        ->whereHas('payments', fn ($p) => $p->where('status', 'success'));
+                });
+            }),
+        };
+    }
+
+    public function syncRefund(Request $request, Payment $payment, OrderPaymentService $payments)
+    {
+        if (! $payment->refund_reference) {
+            return back()->with('status', 'This refund was created before tracking was added. Check it in the Paystack dashboard.');
+        }
+
+        $status = $payments->syncRefund($payment);
+
+        Log::info('Admin checked refund status', ['admin_id' => $request->user()->id, 'payment_id' => $payment->id]);
+
+        return back()->with('status', 'Paystack says this refund is: ' . str_replace('_', ' ', (string) $status) . '.');
+    }
+
+    public function retryRefund(Request $request, Payment $payment, OrderPaymentService $payments)
+    {
+        if ($payment->refund_status !== 'failed') {
+            return back()->with('status', 'Only failed refunds can be retried.');
+        }
+
+        $payments->refund($payment->fresh(), 'Retried by admin');
+
+        Log::info('Admin retried refund', ['admin_id' => $request->user()->id, 'payment_id' => $payment->id]);
+
+        return back()->with('status', 'The refund was sent to Paystack again. Check its status in a moment.');
     }
 }

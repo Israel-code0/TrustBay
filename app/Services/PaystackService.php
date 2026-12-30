@@ -53,15 +53,47 @@ class PaystackService
         return $response->json('data') ?? [];
     }
 
-    /** Requests a full refund of a successful transaction. */
-    public function refund(string $reference): array
+    /**
+     * Requests a full refund of a successful transaction.
+     * Our own refund reference makes this safe to repeat: Paystack never creates two refunds with the same one.
+     */
+    public function refund(string $transactionReference, string $refundReference, ?string $merchantNote = null): array
     {
-        $response = $this->http()->post('/refund', ['transaction' => $reference]);
+        $payload = array_filter([
+            'transaction' => $transactionReference,
+            'reference' => $refundReference,
+            'merchant_note' => $merchantNote,
+        ], fn ($value) => $value !== null && $value !== '');
+
+        $response = $this->http()->post('/refund', $payload);
+
+        // 409 means a refund with this reference already exists: not a failure, so read its state
+        if ($response->status() === 409) {
+            $existing = $this->fetchRefund($refundReference);
+
+            if ($existing) {
+                return $existing;
+            }
+        }
 
         if (! $response->successful() || ! $response->json('status')) {
             throw new RuntimeException('Paystack refund failed: ' . ($response->json('message') ?? $response->status()));
         }
 
         return $response->json('data') ?? [];
+    }
+
+    /** Looks up one refund by our own refund reference. Returns null if Paystack has none. */
+    public function fetchRefund(string $refundReference): ?array
+    {
+        $response = $this->http()->get('/refund', ['reference' => $refundReference]);
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Paystack refund lookup failed: ' . ($response->json('message') ?? $response->status()));
+        }
+
+        $items = $response->json('data') ?? [];
+
+        return $items[0] ?? null;
     }
 }

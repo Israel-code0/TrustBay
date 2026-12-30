@@ -5,7 +5,9 @@
     $listingOpen = $order->listing && ! in_array($order->listing->status, ['hidden', 'removed'], true);
 
     $paid = $order->payments->firstWhere('status', 'success');
-    $refund = $order->payments->first(fn ($p) => $p->refund_status);
+    $paidByWallet = $order->payment_method === 'wallet' && $order->paid_at;
+    $cardRefund = $order->payments->first(fn ($p) => $p->refund_status);
+    $cancelNeedsChoice = $isBuyer && $order->status === 'pending' && $order->payment_method === 'paystack' && $paid;
 
     $steps = [['Order placed', $order->created_at]];
     if ($order->status === 'cancelled') {
@@ -55,7 +57,12 @@
             </div>
         @endif
 
-        @if ($paid && $order->status !== 'cancelled')
+        @if ($paidByWallet && $order->status !== 'cancelled')
+            <div class="mt-4 p-3 rounded text-sm" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;">
+                ✓ {{ $isBuyer ? 'You paid' : 'Payment of' }} <strong>{{ $order->total_formatted }}</strong>
+                {{ $isBuyer ? 'from your wallet.' : 'received.' }}
+            </div>
+        @elseif ($paid && $order->status !== 'cancelled')
             <div class="mt-4 p-3 rounded text-sm" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;">
                 ✓ Payment of <strong>{{ $paid->amount_formatted }}</strong> received{{ $paid->channel ? ' by ' . $paid->channel : '' }}.
                 @if ($isBuyer)
@@ -64,13 +71,47 @@
             </div>
         @endif
 
-        @if ($refund)
-            <div class="mt-4 p-3 rounded text-sm" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;">
-                @if ($refund->refund_status === 'pending')
-                    A refund of {{ $refund->amount_formatted }} has been requested from Paystack. How soon it arrives depends on the bank or card.
+        {{-- The buyer still has to choose how to be refunded --}}
+        @if ($isBuyer && $order->needs_refund_choice)
+            <div class="mt-4 p-4 rounded" style="background:#fffbeb;border:1px solid #fde68a;">
+                <p class="font-semibold">Choose how to get your money back</p>
+                <p class="text-sm text-gray-700 mt-1">This order was cancelled. You paid {{ $order->paid_formatted }}.</p>
+                <form method="POST" action="{{ route('orders.refund', $order) }}" class="mt-3 flex flex-wrap gap-3">
+                    @csrf
+                    <button name="refund_method" value="wallet" class="bg-black text-white px-5 py-2 rounded">Add to my wallet (instant)</button>
+                    <button name="refund_method" value="card" class="px-5 py-2 rounded border bg-white">Refund to my card or bank</button>
+                </form>
+                <p class="text-xs text-gray-600 mt-2">
+                    Wallet credit is instant and can pay for any order here. A card or bank refund goes through Paystack and can take a few days.
+                </p>
+            </div>
+        @endif
+
+        @if ($order->refund_method === 'wallet')
+            <div class="mt-4 p-3 rounded text-sm" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;">
+                @if ($isBuyer)
+                    ✓ {{ $order->paid_formatted }} was added to your wallet.
+                    <a href="{{ route('wallet.index') }}" class="underline">View wallet</a>
                 @else
-                    We could not send the refund automatically. Our team has been alerted and will handle it.
+                    The buyer was refunded {{ $order->paid_formatted }} as wallet credit.
                 @endif
+            </div>
+                @elseif ($cardRefund && $cardRefund->refund_badge)
+            <div class="mt-4 p-3 rounded text-sm" style="{{ $cardRefund->refund_badge['style'] }}">
+                @switch($cardRefund->refund_status)
+                    @case('pending')
+                    @case('processing')
+                        Your refund of {{ $cardRefund->amount_formatted }} is on its way. Paystack is processing it.
+                        @break
+                    @case('processed')
+                        ✓ Your refund of {{ $cardRefund->amount_formatted }} was processed. Banks can take up to 10 business days to show it.
+                        @break
+                    @case('needs_attention')
+                        We need a little more information to finish your refund. Our team will contact you.
+                        @break
+                    @default
+                        We could not send your refund automatically. Our team is handling it and may add the amount to your wallet.
+                @endswitch
             </div>
         @endif
 
@@ -162,14 +203,34 @@
                     <button class="bg-black text-white px-5 py-2 rounded">I received it</button>
                 </form>
             @endif
-
-            @if (($isBuyer && in_array($order->status, ['awaiting_payment', 'pending'], true)) || ($isSeller && in_array($order->status, ['pending', 'confirmed'], true)))
-                <form method="POST" action="{{ route('orders.transition', [$order, 'cancel']) }}"
-                      onsubmit="return confirm('Cancel this order? The item goes back in stock and any payment is refunded.')">
-                    @csrf
-                    <button class="px-5 py-2 rounded border text-red-700">{{ $isSeller && $order->status === 'pending' ? 'Decline and cancel' : 'Cancel order' }}</button>
-                </form>
-            @endif
         </div>
+
+        @if (($isBuyer && in_array($order->status, ['awaiting_payment', 'pending'], true)) || ($isSeller && in_array($order->status, ['pending', 'confirmed'], true)))
+            <form method="POST" action="{{ route('orders.transition', [$order, 'cancel']) }}"
+                  class="mt-4 bg-white border rounded-lg p-4"
+                  onsubmit="return confirm('Cancel this order? The item goes back in stock.')">
+                @csrf
+
+                @if ($cancelNeedsChoice)
+                    <p class="text-sm font-medium mb-1">If you cancel, how do you want your {{ $order->paid_formatted }} back?</p>
+                    <label class="flex items-center gap-2 py-1 text-sm">
+                        <input type="radio" name="refund_method" value="wallet" required>
+                        <span>Wallet credit (instant, spend it on any order here)</span>
+                    </label>
+                    <label class="flex items-center gap-2 py-1 text-sm">
+                        <input type="radio" name="refund_method" value="card" required>
+                        <span>Back to my card or bank (through Paystack, can take a few days)</span>
+                    </label>
+                @elseif ($paidByWallet && $isBuyer)
+                    <p class="text-sm text-gray-600 mb-1">You paid from your wallet, so a cancelled order is refunded to your wallet.</p>
+                @elseif ($isSeller && $order->status === 'pending')
+                    <p class="text-sm text-gray-600 mb-1">If you decline, the buyer will be refunded.</p>
+                @endif
+
+                <button class="mt-2 px-5 py-2 rounded border text-red-700">
+                    {{ $isSeller && $order->status === 'pending' ? 'Decline and cancel' : 'Cancel order' }}
+                </button>
+            </form>
+        @endif
     </div>
 </x-public-layout>

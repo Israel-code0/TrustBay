@@ -23,6 +23,11 @@
             <span class="text-sm px-3 py-1 rounded" style="{{ $order->status_style }}">{{ $order->admin_status_label }}</span>
         </div>
         <p class="text-sm text-gray-600">Placed {{ $order->created_at->format('j M Y, g:i A') }}</p>
+        @if ($order->refund_state)
+            <div class="mt-3 p-3 rounded text-sm font-medium" style="{{ $order->refund_state['style'] }}">
+                Refund status: {{ $order->refund_state['label'] }}
+            </div>
+        @endif
 
         @if ($order->is_overdue)
             <div class="mt-3 p-3 bg-red-100 text-red-800 rounded text-sm">
@@ -82,28 +87,73 @@
         </div>
 
         <div class="bg-white border rounded-lg p-4 mt-4">
-            <h2 class="font-semibold mb-2">Payments</h2>
-            @forelse ($order->payments as $payment)
-                <div class="text-sm border-b last:border-0 py-2">
-                    <p>
-                        <strong>{{ $payment->amount_formatted }}</strong> · {{ ucfirst($payment->status) }}
-                        @if ($payment->channel) · {{ $payment->channel }} @endif
-                    </p>
-                    <p class="text-xs text-gray-500">Ref: {{ $payment->reference }} · {{ $payment->created_at->format('j M Y, g:i A') }}</p>
-                    @if ($payment->gateway_response)
-                        <p class="text-xs text-gray-500">{{ $payment->gateway_response }}</p>
-                    @endif
-                    @if ($payment->refund_status)
-                        <p class="text-xs font-medium {{ $payment->refund_status === 'failed' ? 'text-red-700' : 'text-amber-700' }}">
-                            Refund {{ $payment->refund_status === 'failed' ? 'FAILED: handle this in the Paystack dashboard' : 'requested' }}
-                            @if ($payment->refund_note) ({{ $payment->refund_note }}) @endif
+        <h2 class="font-semibold mb-2">Payments</h2>
+        <p class="text-xs text-gray-500 mb-2">
+            Paid with: {{ $order->payment_method === 'wallet' ? 'wallet' : 'Paystack' }}
+            @if ($order->refund_method) · Refund choice: {{ $order->refund_method }} @endif
+        </p>
+
+        @forelse ($order->payments as $payment)
+            @php $badge = $payment->refund_badge; @endphp
+            <div class="text-sm border-b last:border-0 py-2">
+                <p>
+                    <strong>{{ $payment->amount_formatted }}</strong> · {{ ucfirst($payment->status) }}
+                    @if ($payment->channel) · {{ $payment->channel }} @endif
+                </p>
+                <p class="text-xs text-gray-500">Ref: {{ $payment->reference }} · {{ $payment->created_at->format('j M Y, g:i A') }}</p>
+                @if ($payment->gateway_response)
+                    <p class="text-xs text-gray-500">{{ $payment->gateway_response }}</p>
+                @endif
+
+                @if ($badge)
+                    <div class="mt-2 p-3 rounded" style="{{ $badge['style'] }}">
+                        <p class="font-semibold">{{ $badge['label'] }}</p>
+                        <p class="text-xs mt-1">{{ $badge['help'] }}</p>
+                        <p class="text-xs mt-2">
+                            @if ($payment->refund_requested_at) Requested {{ $payment->refund_requested_at->format('j M, g:i A') }} @endif
+                            @if ($payment->refund_updated_at) · Last update {{ $payment->refund_updated_at->format('j M, g:i A') }} @endif
+                            @if ($payment->refund_expected_at && $badge['kind'] === 'progress') · Expected by {{ $payment->refund_expected_at->format('j M') }} @endif
                         </p>
-                    @endif
-                </div>
-            @empty
-                <p class="text-sm text-gray-500">No payment records. This order was placed before online payments.</p>
-            @endforelse
-        </div>
+                        @if ($payment->refund_note)
+                            <p class="text-xs mt-1">Note: {{ $payment->refund_note }}</p>
+                        @endif
+                        @if ($payment->refund_reference)
+                            <p class="text-xs mt-1">Refund ref: {{ $payment->refund_reference }}</p>
+                        @else
+                            <p class="text-xs mt-1">Created before tracking was added. Check this one in the Paystack dashboard.</p>
+                        @endif
+                    </div>
+
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        @if ($payment->refund_reference && in_array($payment->refund_status, ['pending', 'processing', 'needs_attention', 'failed'], true))
+                            <form method="POST" action="{{ route('admin.payments.sync-refund', $payment) }}">
+                                @csrf
+                                <button class="px-3 py-1 rounded border text-sm">Check status with Paystack</button>
+                            </form>
+                        @endif
+
+                        @if ($payment->refund_status === 'failed')
+                            <form method="POST" action="{{ route('admin.payments.retry-refund', $payment) }}"
+                                onsubmit="return confirm('Send this card refund to Paystack again?')">
+                                @csrf
+                                <button class="px-3 py-1 rounded border text-sm">Retry card refund</button>
+                            </form>
+
+                            <form method="POST" action="{{ route('admin.payments.wallet-refund', $payment) }}"
+                                onsubmit="return confirm('Credit the buyer\'s wallet instead of refunding the card?')">
+                                @csrf
+                                <button class="px-3 py-1 rounded border text-sm">Credit buyer's wallet instead</button>
+                            </form>
+                        @endif
+                    </div>
+                @endif
+            </div>
+        @empty
+            <p class="text-sm text-gray-500">
+                {{ $order->payment_method === 'wallet' ? 'This order was paid from the wallet.' : 'No payment records. This order was placed before online payments.' }}
+            </p>
+        @endforelse
+    </div>
 
         <div class="bg-white border rounded-lg p-4 mt-4">
             <h2 class="font-semibold mb-2">Timeline</h2>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Payment;
 use App\Services\OrderPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -28,18 +29,29 @@ class PaystackWebhookController extends Controller
         }
 
         $event = json_decode($raw, true) ?: [];
+        $name = (string) ($event['event'] ?? '');
 
         Log::info('Paystack webhook received', [
-            'event' => $event['event'] ?? null,
-            'reference' => $event['data']['reference'] ?? null,
+            'event' => $name,
+            'reference' => $event['data']['reference'] ?? $event['data']['transaction_reference'] ?? null,
         ]);
 
-        if (($event['event'] ?? null) === 'charge.success') {
+        // Never trust the webhook body: for every event we ask Paystack directly
+        if ($name === 'charge.success') {
             $reference = $event['data']['reference'] ?? null;
 
             if (is_string($reference) && $reference !== '') {
-                // Never trust the webhook body: ask Paystack directly
                 $payments->confirm($reference);
+            }
+        } elseif (str_starts_with($name, 'refund.')) {
+            $transaction = $event['data']['transaction_reference'] ?? null;
+
+            if (is_string($transaction) && $transaction !== '') {
+                $payment = Payment::where('reference', $transaction)->first();
+
+                if ($payment) {
+                    $payments->syncRefund($payment);
+                }
             }
         }
 
