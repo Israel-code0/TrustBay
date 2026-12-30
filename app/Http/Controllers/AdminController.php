@@ -8,6 +8,10 @@ use App\Models\User;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Services\OrderPaymentService;
+use App\Models\LedgerEntry;
+use App\Models\LedgerTransaction;
+use App\Models\WalletEntry;
+use App\Services\LedgerService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -297,5 +301,77 @@ public function showOrder(Request $request, Order $order)
         Log::info('Admin retried refund', ['admin_id' => $request->user()->id, 'payment_id' => $payment->id]);
 
         return back()->with('status', 'The refund was sent to Paystack again. Check its status in a moment.');
+    }
+
+    public function finance(LedgerService $ledger)
+    {
+        $cash = -$ledger->balance(LedgerService::EXTERNAL);
+        $escrow = $ledger->balance(LedgerService::ESCROW);
+        $sellers = $ledger->balance(LedgerService::SELLER);
+        $commission = $ledger->balance(LedgerService::COMMISSION);
+        $wallets = $ledger->balance(LedgerService::WALLETS);
+        $owed = $ledger->balance(LedgerService::REFUNDS_OWED);
+
+        $toKobo = fn ($decimal) => (int) round(((float) $decimal) * 100);
+
+        // What escrow should hold according to the orders themselves
+        $expectedEscrow = $toKobo(
+            Order::whereNotNull('paid_at')->whereIn('status', ['pending', 'confirmed', 'shipped'])->sum('total')
+        ) + $toKobo(
+            Order::where('status', 'cancelled')->whereNotNull('paid_at')
+                ->where('payment_method', 'paystack')->whereNull('refund_method')
+                ->whereHas('payments', fn ($p) => $p->where('status', 'success'))
+                ->sum('total')
+        );
+
+        $checks = [
+            [
+                'Every ledger transaction balances',
+                (int) LedgerEntry::sum('amount'),
+                0,
+                'All ledger entries together must add up to exactly zero.',
+            ],
+            [
+                'Escrow matches open orders',
+                $escrow,
+                $expectedEscrow,
+                'Paid orders that are not yet delivered, plus cancelled orders waiting for the buyer to choose a refund.',
+            ],
+            [
+                'Seller balances match released orders',
+                $sellers,
+                (int) Order::whereNotNull('released_at')->sum('seller_earning_kobo'),
+                'What sellers earned from completed orders. Withdrawals will be subtracted here later.',
+            ],
+            [
+                'Commission matches released orders',
+                $commission,
+                (int) Order::whereNotNull('released_at')->sum('commission_kobo'),
+                'Fees taken from completed orders.',
+            ],
+            [
+                'Buyer wallets match wallet history',
+                $wallets,
+                (int) WalletEntry::where('currency', 'NGN')->sum('amount'),
+                'The ledger total for wallets must equal the sum of every wallet entry.',
+            ],
+        ];
+
+        $cards = [
+            ['Cash at Paystack (ledger)', $cash, 'Gross, before Paystack\'s own fees.'],
+            ['Held in escrow', $escrow, 'Paid, not yet delivered.'],
+            ['Owed to sellers', $sellers, 'Released earnings.'],
+            ['Your commission', $commission, 'Earned from completed orders.'],
+            ['Owed to buyers (wallets)', $wallets, 'Wallet credit.'],
+            ['Failed refunds owed', $owed, 'Card refunds that failed.'],
+        ];
+
+        $transactions = LedgerTransaction::with(['entries.user', 'order'])->latest()->limit(30)->get();
+
+        return view('admin.finance', [
+            'cards' => $cards,
+            'checks' => $checks,
+            'transactions' => $transactions,
+        ]);
     }
 }

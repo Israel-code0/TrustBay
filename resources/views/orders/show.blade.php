@@ -124,6 +124,36 @@
             </div>
         @endif
 
+        @php
+            $heldNow = $order->paid_at && in_array($order->status, ['pending', 'confirmed', 'shipped'], true);
+            $feePercent = rtrim(rtrim(number_format(\App\Support\Commission::percent(), 2), '0'), '.');
+        @endphp
+
+        @if ($heldNow)
+            <div class="mt-4 p-3 rounded text-sm" style="background:#f5f3ff;border:1px solid #ddd6fe;color:#4c1d95;">
+                🔒
+                @if ($isBuyer)
+                    Your payment is held safely. It is only released to the seller when you tap <strong>I received it</strong>.
+                    @if ($order->auto_release_at)
+                        If you don't respond, it is released automatically on <strong>{{ $order->auto_release_at->format('jS \o\f F') }}</strong>.
+                    @endif
+                @else
+                    The buyer's payment is held. It is released to you when they confirm delivery{{ $order->auto_release_at ? ', or automatically on ' . $order->auto_release_at->format('jS \o\f F') : '' }}.
+                    You will receive <strong>{{ \App\Support\Money::naira($order->estimated_earning_kobo) }}</strong> after our {{ $feePercent }}% fee.
+                @endif
+            </div>
+        @elseif ($order->status === 'completed' && $order->released_at)
+            <div class="mt-4 p-3 rounded text-sm" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;">
+                @if ($isSeller)
+                    ✓ Released to you: <strong>{{ \App\Support\Money::naira((int) $order->seller_earning_kobo) }}</strong>
+                    ({{ $order->paid_formatted }} less a {{ \App\Support\Money::naira((int) $order->commission_kobo) }} fee).
+                    <a href="{{ route('earnings.index') }}" class="underline">View earnings</a>
+                @else
+                    ✓ Your payment was released to the seller on {{ $order->released_at->format('j M Y') }}{{ $order->completion_type === 'auto' ? ' automatically' : '' }}.
+                @endif
+            </div>
+        @endif
+
         <div class="flex items-center gap-3 bg-white border rounded-lg p-3 mt-4">
             @if ($thumb)
                 <img src="{{ $thumb->thumb_url }}" alt=""

@@ -31,6 +31,7 @@
                         <span class="text-green-700">₦{{ number_format($walletKobo / 100, 2) }}</span>
                     @endif -->
                 </a>
+                <a href="{{ route('earnings.index') }}">Earnings</a>
                 <a href="{{ route('conversations.index') }}">
                     ✉ Messages
                     @if ($unread > 0)

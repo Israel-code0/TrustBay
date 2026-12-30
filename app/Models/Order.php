@@ -38,6 +38,7 @@ class Order extends Model
         'refund_method', 'refunded_at', 'cancelled_by',
         'paid_at', 'payment_expires_at',
         'confirmed_at', 'shipped_at', 'completed_at', 'cancelled_at',
+        'commission_kobo', 'seller_earning_kobo', 'released_at', 'completion_type',
     ];
 
     protected $casts = [
@@ -52,6 +53,7 @@ class Order extends Model
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'refunded_at' => 'datetime',
+        'released_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -215,5 +217,25 @@ class Order extends Model
         }
 
         return null;
+    }
+
+    // The day the money is released on its own, if the buyer does nothing
+    public function getAutoReleaseAtAttribute(): ?\Illuminate\Support\Carbon
+    {
+        $days = (int) config('marketplace.auto_release_days');
+
+        if ($this->status !== 'shipped' || ! $this->shipped_at || $days < 1) {
+            return null;
+        }
+
+        return $this->shipped_at->copy()->addDays($days);
+    }
+
+    // What the seller will get once the order is released, in kobo
+    public function getEstimatedEarningKoboAttribute(): int
+    {
+        $gross = $this->paid_kobo;
+
+        return $gross - \App\Support\Commission::forKobo($gross);
     }
 }

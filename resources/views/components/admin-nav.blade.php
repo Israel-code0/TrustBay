@@ -14,6 +14,8 @@
             <span class="ml-1 bg-red-600 text-white text-xs rounded-full px-2 py-0.5">{{ $refundProblems }}</span>
         @endif
     </a>
+    <a href="{{ route('admin.finance') }}"
+       class="px-3 py-1 rounded {{ request()->routeIs('admin.finance*') ? 'bg-black text-white' : 'bg-white border' }}">Finance</a>
     <a href="{{ route('admin.users') }}"
        class="px-3 py-1 rounded {{ request()->routeIs('admin.users*') ? 'bg-black text-white' : 'bg-white border' }}">Users</a>
 </div>

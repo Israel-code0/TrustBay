@@ -155,6 +155,40 @@
         @endforelse
     </div>
 
+    @php
+        $ledgerTxns = \App\Models\LedgerTransaction::with('entries.user')->where('order_id', $order->id)->oldest()->get();
+    @endphp
+
+    <div class="bg-white border rounded-lg p-4 mt-4">
+        <h2 class="font-semibold mb-2">Money trail</h2>
+
+        @if ($order->released_at)
+            <p class="text-sm mb-2">
+                Released {{ $order->released_at->format('j M Y, g:i A') }}
+                ({{ $order->completion_type === 'auto' ? 'automatically' : 'buyer confirmed' }})
+                · seller earned {{ \App\Support\Money::naira((int) $order->seller_earning_kobo) }}
+                · commission {{ \App\Support\Money::naira((int) $order->commission_kobo) }}
+            </p>
+        @endif
+
+        @forelse ($ledgerTxns as $txn)
+            <div class="text-sm border-b last:border-0 py-2">
+                <p class="font-medium">{{ $txn->description }}</p>
+                <p class="text-xs text-gray-500">{{ $txn->created_at->format('j M Y, g:i A') }} · {{ str_replace('_', ' ', $txn->type) }}</p>
+                <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs">
+                    @foreach ($txn->entries as $entry)
+                        <span class="{{ $entry->amount < 0 ? 'text-red-700' : 'text-green-700' }}">
+                            {{ $entry->account_label }}@if ($entry->user) ({{ $entry->user->display_name }})@endif:
+                            {{ $entry->amount > 0 ? '+' : '' }}{{ \App\Support\Money::naira($entry->amount) }}
+                        </span>
+                    @endforeach
+                </div>
+            </div>
+        @empty
+            <p class="text-sm text-gray-500">No ledger records for this order.</p>
+        @endforelse
+    </div>
+
         <div class="bg-white border rounded-lg p-4 mt-4">
             <h2 class="font-semibold mb-2">Timeline</h2>
             <ul class="space-y-2 text-sm">

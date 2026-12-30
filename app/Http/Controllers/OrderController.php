@@ -7,6 +7,8 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\OrderPaymentService;
 use App\Services\WalletService;
+use App\Services\LedgerService;
+use App\Services\OrderSettlementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -15,9 +17,11 @@ use Throwable;
 
 class OrderController extends Controller
 {
-    public function __construct(
+        public function __construct(
         private OrderPaymentService $payments,
         private WalletService $wallet,
+        private LedgerService $ledger,
+        private OrderSettlementService $settlement,
     ) {
     }
 
@@ -154,10 +158,18 @@ class OrderController extends Controller
             return $order;
         });
 
-        if ($useWallet) {
-            return redirect()->route('orders.show', $order)
-                ->with('status', 'Paid from your wallet. The seller can now confirm your order.');
-        }
+                if ($useWallet) {
+                // If the balance is too low this throws, and the whole order is undone
+                $this->wallet->debit(
+                    $user,
+                    $totalKobo,
+                    'purchase:order:' . $order->id,
+                    'Payment for ' . $order->order_number,
+                    $order
+                );
+
+                $this->ledger->walletPaidOrder($order, $totalKobo);
+            }
 
         try {
             return redirect()->away($this->payments->start($order));
@@ -255,7 +267,7 @@ class OrderController extends Controller
                     if (! ($isBuyer && $order->status === 'shipped')) {
                         return $unavailable;
                     }
-                    $order->update(['status' => 'completed', 'completed_at' => now()]);
+                    $this->settlement->complete($order, 'buyer');
                     break;
 
                 case 'cancel':

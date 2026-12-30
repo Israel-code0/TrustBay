@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('orders:expire-unpaid')->everyFiveMinutes();
 Schedule::command('refunds:sync')->everyThirtyMinutes();
+Schedule::command('orders:auto-release')->hourly();

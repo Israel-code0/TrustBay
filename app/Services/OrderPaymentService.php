@@ -21,6 +21,7 @@ class OrderPaymentService
     public function __construct(
         private PaystackService $paystack,
         private WalletService $wallet,
+        private LedgerService $ledger,
     ) {
     }
 
@@ -136,6 +137,9 @@ class OrderPaymentService
                 'paid_at' => now(),
             ]);
 
+            // The money is in: record it, held in escrow
+            $this->ledger->paymentReceived($payment);
+
             if ($order->status === 'awaiting_payment') {
                 // The seller's clock starts now, not when the order was placed
                 $start = now()->startOfDay();
@@ -199,6 +203,8 @@ class OrderPaymentService
                 'refund_updated_at' => now(),
                 'refund_note' => Str::limit($e->getMessage(), 250),
             ]);
+
+            $this->ledger->syncRefundPosition($payment);
         }
     }
 
@@ -237,11 +243,14 @@ class OrderPaymentService
         }
 
         $payment->update($updates);
+
+        // Keep the ledger in step with where the refund money now is
+        $this->ledger->syncRefundPosition($payment);
     }
 
     /**
      * Ask Paystack where a refund stands now.
-     * Returns the refund status, or null when this refund has no tracking reference.
+     * Returns the refund status, or the current one when it cannot be tracked.
      */
     public function syncRefund(Payment $payment): ?string
     {
@@ -291,6 +300,8 @@ class OrderPaymentService
             'Refund for ' . $locked->order_number,
             $locked
         );
+
+        $this->ledger->refundToWallet($locked, $kobo);
 
         $locked->update(['refund_method' => 'wallet', 'refunded_at' => now()]);
     }
@@ -346,6 +357,9 @@ class OrderPaymentService
                 'refund_updated_at' => now(),
                 'refund_note' => Str::limit(trim(($payment->refund_note ?? '') . ' | Converted to wallet credit'), 250),
             ]);
+
+            // The money moves from "refunds owed" to the buyer wallets
+            $this->ledger->syncRefundPosition($payment);
 
             return true;
         });

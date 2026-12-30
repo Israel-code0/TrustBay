@@ -12,6 +12,7 @@ use App\Http\Controllers\PaystackWebhookController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\WalletController;
+use App\Http\Controllers\EarningsController;
 use Illuminate\Support\Facades\Route;
 
 // Public pages
@@ -62,6 +63,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/payments/callback', [PaymentController::class, 'callback'])->name('payments.callback');
     Route::get('/wallet', [WalletController::class, 'index'])->name('wallet.index');
 
+    Route::get('/earnings', [EarningsController::class, 'index'])->name('earnings.index');
+
     Route::get('/saved', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/listings/{listing}/favorite', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
 
@@ -105,6 +108,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/users/{user}/unsuspend', [AdminController::class, 'unsuspendUser'])->name('users.unsuspend');
 
     Route::get('/refunds', [AdminController::class, 'refunds'])->name('refunds');
+    Route::get('/finance', [AdminController::class, 'finance'])->name('finance');
     Route::post('/payments/{payment}/sync-refund', [AdminController::class, 'syncRefund'])->name('payments.sync-refund');
     Route::post('/payments/{payment}/retry-refund', [AdminController::class, 'retryRefund'])->name('payments.retry-refund');
 });
