@@ -4,8 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\LedgerEntry;
 use App\Models\Order;
+use App\Models\User;
+use App\Models\WalletEntry;
 use App\Services\LedgerService;
+use App\Services\WalletService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class EarningsController extends Controller
 {
@@ -42,5 +46,53 @@ class EarningsController extends Controller
             'held' => $held,
             'entries' => $entries,
         ]);
+    }
+
+    public function toWallet(Request $request, LedgerService $ledger, WalletService $wallet)
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:1', 'max:100000000'],
+            'request_id' => ['required', 'uuid'],
+        ]);
+
+        $kobo = (int) round(((float) $data['amount']) * 100);
+
+        // The same form can only ever be applied once, even if the button is pressed twice
+        $key = 'earnings_to_wallet:' . $user->id . ':' . $data['request_id'];
+
+        $result = DB::transaction(function () use ($user, $kobo, $key, $ledger, $wallet) {
+            // One change to this person's money at a time
+            User::whereKey($user->id)->lockForUpdate()->first();
+
+            if (WalletEntry::where('idempotency_key', $key)->exists()) {
+                return 'duplicate';
+            }
+
+            if ($ledger->balance(LedgerService::SELLER, $user->id) < $kobo) {
+                return 'low';
+            }
+
+            $ledger->post($key, 'earnings_to_wallet', [
+                ['account' => LedgerService::SELLER, 'user_id' => $user->id, 'amount' => -$kobo],
+                ['account' => LedgerService::WALLETS, 'amount' => $kobo],
+            ], 'Earnings moved to wallet by ' . $user->display_name);
+
+            $wallet->credit($user, $kobo, 'earnings_transfer', $key, 'Moved from your earnings');
+
+            return 'ok';
+        });
+
+        if ($result === 'low') {
+            return back()->withErrors(['amount' => 'That is more than your available earnings.'])->withInput();
+        }
+
+        if ($result === 'duplicate') {
+            return redirect()->route('wallet.index')->with('status', 'That transfer was already done.');
+        }
+
+        return redirect()->route('wallet.index')
+            ->with('status', $wallet->format($kobo) . ' was moved from your earnings to your wallet.');
     }
 }

@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 class WalletEntry extends Model
 {
     protected $fillable = [
-        'user_id', 'type', 'amount', 'currency', 'order_id', 'description', 'idempotency_key',
+        'user_id', 'type', 'amount', 'currency', 'order_id', 'created_by',
+        'description', 'reason', 'idempotency_key',
     ];
 
     protected $casts = ['amount' => 'integer'];
@@ -22,6 +23,11 @@ class WalletEntry extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     public function order()

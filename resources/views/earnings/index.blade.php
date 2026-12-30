@@ -29,6 +29,32 @@
             A {{ $feePercent }}% fee is taken from each completed sale. Withdrawals to your bank account are coming in the next update.
         </p>
 
+        @if ($errors->any())
+            <div class="mb-4 p-3 bg-red-100 text-red-800 rounded text-sm">
+                @foreach ($errors->all() as $error)
+                    <p>{{ $error }}</p>
+                @endforeach
+            </div>
+        @endif
+
+        @if ($available > 0)
+            <form method="POST" action="{{ route('earnings.to-wallet') }}" class="bg-white border rounded-lg p-4 mb-6">
+                @csrf
+                <input type="hidden" name="request_id" value="{{ \Illuminate\Support\Str::uuid() }}">
+                <p class="font-medium text-sm mb-2">Move earnings to your wallet</p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="number" name="amount" step="0.01" min="1" max="{{ $available / 100 }}"
+                        value="{{ old('amount') }}" placeholder="Amount in ₦" required class="rounded border-gray-300">
+                    <button type="button" class="px-3 py-2 rounded border text-sm"
+                            onclick="this.form.amount.value='{{ number_format($available / 100, 2, '.', '') }}'">Move all</button>
+                    <button class="bg-black text-white px-4 py-2 rounded text-sm">Move to wallet</button>
+                </div>
+                <p class="text-xs text-gray-500 mt-2">
+                    Wallet credit pays for orders on {{ config('app.name') }}. Once moved, it can't be moved back to earnings.
+                </p>
+            </form>
+        @endif
+
         <h2 class="font-semibold mb-2">Orders on hold</h2>
 
         @forelse ($held as $order)

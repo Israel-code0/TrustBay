@@ -19,6 +19,7 @@ class LedgerService
     public const COMMISSION = 'commission';       // the platform's earnings
     public const WALLETS = 'buyer_wallets';       // wallet credit owed to buyers
     public const REFUNDS_OWED = 'refunds_owed';   // failed card refunds still owed to buyers
+    public const PROMOTIONS = 'promotions';       // credit given away by admins (shows as a negative number)
 
     public const LABELS = [
         self::EXTERNAL => 'Paystack (cash)',
@@ -27,6 +28,7 @@ class LedgerService
         self::COMMISSION => 'Commission',
         self::WALLETS => 'Buyer wallets',
         self::REFUNDS_OWED => 'Refunds owed',
+        self::PROMOTIONS => 'Promotions (given away)',
     ];
 
     /**

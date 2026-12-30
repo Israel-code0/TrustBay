@@ -27,13 +27,22 @@ class WalletService
     }
 
     /** Adds money. Calling it twice with the same key does nothing the second time. */
-    public function credit(User $user, int $amountKobo, string $type, string $key, string $description, ?Order $order = null, string $currency = 'NGN'): WalletEntry
-    {
+    public function credit(
+        User $user,
+        int $amountKobo,
+        string $type,
+        string $key,
+        string $description,
+        ?Order $order = null,
+        string $currency = 'NGN',
+        ?string $createdBy = null,
+        ?string $reason = null,
+    ): WalletEntry {
         if ($amountKobo < 1) {
             throw new InvalidArgumentException('A credit must be a positive amount.');
         }
 
-        return DB::transaction(function () use ($user, $amountKobo, $type, $key, $description, $order, $currency) {
+        return DB::transaction(function () use ($user, $amountKobo, $type, $key, $description, $order, $currency, $createdBy, $reason) {
             // Locking the user makes this person's wallet changes happen one at a time
             User::whereKey($user->id)->lockForUpdate()->first();
 
@@ -44,7 +53,9 @@ class WalletService
                     'amount' => $amountKobo,
                     'currency' => $currency,
                     'order_id' => $order?->id,
+                    'created_by' => $createdBy,
                     'description' => $description,
+                    'reason' => $reason,
                     'idempotency_key' => $key,
                 ]);
         });

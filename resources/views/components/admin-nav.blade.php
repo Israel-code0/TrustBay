@@ -16,6 +16,8 @@
     </a>
     <a href="{{ route('admin.finance') }}"
        class="px-3 py-1 rounded {{ request()->routeIs('admin.finance*') ? 'bg-black text-white' : 'bg-white border' }}">Finance</a>
+    <a href="{{ route('admin.credits.index') }}"
+       class="px-3 py-1 rounded {{ request()->routeIs('admin.credits*') ? 'bg-black text-white' : 'bg-white border' }}">Credits</a>
     <a href="{{ route('admin.users') }}"
        class="px-3 py-1 rounded {{ request()->routeIs('admin.users*') ? 'bg-black text-white' : 'bg-white border' }}">Users</a>
 </div>

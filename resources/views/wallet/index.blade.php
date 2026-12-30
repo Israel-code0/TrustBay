@@ -6,9 +6,16 @@
             <p class="text-sm text-gray-600">Available balance</p>
             <p class="text-3xl font-semibold mt-1">₦{{ number_format($balance / 100, 2) }}</p>
             <p class="text-xs text-gray-500 mt-3">
-                Wallet credit can be used to pay for orders on {{ config('app.name') }}. It can't be withdrawn to a bank account yet.
+                Wallet credit can be used to pay for orders on {{ config('app.name') }}. It can't be withdrawn to a bank account.
             </p>
         </div>
+
+        @if ($earningsAvailable > 0)
+            <div class="rounded-lg p-4 mb-4 text-sm" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;">
+                You have <strong>{{ \App\Support\Money::naira($earningsAvailable) }}</strong> in earnings from your sales.
+                <a href="{{ route('earnings.index') }}" class="underline">Move some to your wallet</a> to spend it here.
+            </div>
+        @endif
 
         <h2 class="font-semibold mb-2">History</h2>
 
@@ -29,7 +36,7 @@
             </div>
         @empty
             <div class="bg-white border rounded-lg p-8 text-center text-gray-600">
-                Nothing here yet. If a paid order is cancelled, you can choose to get a refund as wallet credit.
+                Nothing here yet. Wallet credit comes from refunds, promotions, or your own sales earnings.
             </div>
         @endforelse
 

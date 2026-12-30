@@ -311,8 +311,12 @@ public function showOrder(Request $request, Order $order)
         $commission = $ledger->balance(LedgerService::COMMISSION);
         $wallets = $ledger->balance(LedgerService::WALLETS);
         $owed = $ledger->balance(LedgerService::REFUNDS_OWED);
+        $promo = -$ledger->balance(LedgerService::PROMOTIONS);
 
         $toKobo = fn ($decimal) => (int) round(((float) $decimal) * 100);
+
+        $movedToWallets = (int) WalletEntry::where('type', 'earnings_transfer')->sum('amount');
+        $promoCredits = (int) WalletEntry::where('type', 'promo_credit')->sum('amount');
 
         // What escrow should hold according to the orders themselves
         $expectedEscrow = $toKobo(
@@ -338,10 +342,10 @@ public function showOrder(Request $request, Order $order)
                 'Paid orders that are not yet delivered, plus cancelled orders waiting for the buyer to choose a refund.',
             ],
             [
-                'Seller balances match released orders',
+                'Seller balances match earnings',
                 $sellers,
-                (int) Order::whereNotNull('released_at')->sum('seller_earning_kobo'),
-                'What sellers earned from completed orders. Withdrawals will be subtracted here later.',
+                (int) Order::whereNotNull('released_at')->sum('seller_earning_kobo') - $movedToWallets,
+                'Earnings from completed orders, less what sellers moved to their wallets. Withdrawals will be subtracted here later.',
             ],
             [
                 'Commission matches released orders',
@@ -355,6 +359,12 @@ public function showOrder(Request $request, Order $order)
                 (int) WalletEntry::where('currency', 'NGN')->sum('amount'),
                 'The ledger total for wallets must equal the sum of every wallet entry.',
             ],
+            [
+                'Promotions match admin credits',
+                $promo,
+                $promoCredits,
+                'Credit given away by admins must equal the credit in users\' wallets marked as promotions.',
+            ],
         ];
 
         $cards = [
@@ -364,6 +374,7 @@ public function showOrder(Request $request, Order $order)
             ['Your commission', $commission, 'Earned from completed orders.'],
             ['Owed to buyers (wallets)', $wallets, 'Wallet credit.'],
             ['Failed refunds owed', $owed, 'Card refunds that failed.'],
+            ['Promotional credit given', $promo, 'A cost to you, given by admins.'],
         ];
 
         $transactions = LedgerTransaction::with(['entries.user', 'order'])->latest()->limit(30)->get();
